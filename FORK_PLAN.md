@@ -55,8 +55,9 @@ MediaPipe / BLE imports) so they are unit-testable and run in openGym CI.
 - 0.2 AGENTS.md + this file committed
 - 0.3 Dev env: docker compose up; frontend dev server; existing test suites
       (frontend, api, mcp) green as baseline
-- 0.4 "Camera tracking" module stub: toggle in Settings → Modules, off by
-      default, no surfaces yet
+- 0.4 "Camera tracking" module stub: toggle in Settings → Modules, defaults
+      follow the repo convention (missing choice = on; excluded from the
+      minimal presets), no surfaces yet
 - Acceptance: stack runs, tests green, toggle present, zero change when off.
 
 ### Phase 1 — Camera rep counting (strength)
