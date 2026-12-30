@@ -2,7 +2,7 @@
 // the detection loop driven by a fake video, a fake detector and an injected scheduler — the
 // camera hardware itself is task 1.6's on-device gate, and these tests do not pretend otherwise.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cameraBlock, classifyCameraError, nextTimestamp, openCamera, runPoseLoop, stopCamera } from './camera-pose.ts'
+import { cameraBlock, classifyCameraError, FIRST_FRAME_TIMEOUT_MS, nextTimestamp, openCamera, runPoseLoop, stopCamera, waitForCameraRelease } from './camera-pose.ts'
 
 const domError = name => Object.assign(new Error(name), { name })
 
@@ -185,5 +185,84 @@ describe('the camera lifecycle', () => {
   it('stopping a stream that is not there does nothing', () => {
     expect(() => stopCamera(null)).not.toThrow()
     expect(() => stopCamera(undefined)).not.toThrow()
+  })
+
+  it('a stream that never delivers a frame comes back as a failure, camera off', async () => {
+    // The Android zombie of the 1.6 gate: getUserMedia answers and the element attaches, but the
+    // camera was still releasing from the previous session, so no frame ever flows. Without the
+    // first-frame gate the screen would sit live-looking over this dead stream.
+    vi.useFakeTimers()
+    const { track, stream } = fakeStream('user')
+    vi.stubGlobal('window', { isSecureContext: true })
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => stream) } })
+    const v = video({ readyState: 0, videoWidth: 0, videoHeight: 0 })
+    const opened = openCamera(v)
+    await vi.advanceTimersByTimeAsync(FIRST_FRAME_TIMEOUT_MS + 100)
+    expect(await opened).toEqual({ ok: false, code: 'failed' })
+    expect(track.stop).toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it('a camera whose first frame arrives late still opens', async () => {
+    // The bound is generous, not impatient: pixels that show up after a beat are pixels.
+    vi.useFakeTimers()
+    const { stream } = fakeStream('user')
+    vi.stubGlobal('window', { isSecureContext: true })
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => stream) } })
+    const v = video({ readyState: 0, videoWidth: 0, videoHeight: 0 })
+    const opened = openCamera(v)
+    await vi.advanceTimersByTimeAsync(100)
+    v.readyState = 2
+    v.videoWidth = 1280
+    v.videoHeight = 720
+    await vi.advanceTimersByTimeAsync(50)
+    expect((await opened).ok).toBe(true)
+    vi.useRealTimers()
+  })
+})
+
+describe('the camera release wait', () => {
+  afterEach(() => vi.useRealTimers())
+
+  // A track whose readyState the test flips by hand: Android's stop() is asynchronous, so the
+  // track is not ended until the hardware says so — stop() alone is not a release.
+  const endedTrack = () => ({ readyState: 'live', stop: vi.fn() })
+
+  it('waits for the tracks to report ended, not just for stop() to have been called', async () => {
+    vi.useFakeTimers()
+    const track = endedTrack()
+    let released = false
+    const waiting = waitForCameraRelease({ getTracks: () => [track] }).then(() => { released = true })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(released).toBe(false)
+    track.readyState = 'ended'
+    await vi.advanceTimersByTimeAsync(50)
+    await waiting
+    expect(released).toBe(true)
+  })
+
+  it('resolves at once when the tracks are already ended or there is nothing to wait for', async () => {
+    vi.useFakeTimers()
+    const ended = endedTrack()
+    ended.readyState = 'ended'
+    await waitForCameraRelease(null)
+    await waitForCameraRelease({ getTracks: () => [] })
+    await waitForCameraRelease({ getTracks: () => [ended] })
+    // No polling was scheduled: every wait had nothing left to wait for.
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('gives up at the bound when a release never completes, so the open can still try', async () => {
+    // A stuck device must not wedge the screen: the bound expires and the reopen tries anyway —
+    // openCamera's first-frame gate is the backstop for the tail case.
+    vi.useFakeTimers()
+    const track = endedTrack()
+    let released = false
+    const waiting = waitForCameraRelease({ getTracks: () => [track] }, 500).then(() => { released = true })
+    await vi.advanceTimersByTimeAsync(450)
+    expect(released).toBe(false)
+    await vi.advanceTimersByTimeAsync(100)
+    await waiting
+    expect(released).toBe(true)
   })
 })

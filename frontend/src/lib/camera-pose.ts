@@ -85,7 +85,16 @@ export async function openCamera(video: HTMLVideoElement, facing: 'user' | 'envi
   try {
     if (!video) throw new Error('no video element')
     video.srcObject = stream
-    try { await video.play() } catch { /* autoplay rules; the frames arrive when they may */ }
+    // play() is a hint, not the gate: a stream that never delivers frames can leave it pending
+    // forever, and awaiting it only delays the verdict the frame wait gives anyway.
+    try { video.play()?.catch?.(() => {}) } catch { /* the frame wait still judges */ }
+    // The first frame is what decides whether this camera is alive at all — an open that never
+    // sends one comes back as a failure the screen can offer Start again from, never as a
+    // live-looking dead stream (the Android zombie of the 1.6 gate).
+    if (!(await awaitFirstFrame(video, FIRST_FRAME_TIMEOUT_MS))) {
+      stopCamera(stream)
+      return { ok: false, code: 'failed' }
+    }
   } catch {
     stopCamera(stream)
     return { ok: false, code: 'failed' }
@@ -98,6 +107,61 @@ export async function openCamera(video: HTMLVideoElement, facing: 'user' | 'envi
 export function stopCamera(stream: MediaStream | null | undefined): void {
   if (!stream) return
   for (const track of stream.getTracks()) track.stop()
+}
+
+/** How long a camera release gets before the next open asks for the device anyway, and how long
+ *  a stream gets to deliver its first frame before the open counts as dead. Both bounds are
+ *  generous: a real release completes in a few hundred milliseconds, and a real camera's first
+ *  frame is well under a second. The waits exist because Android breaks the two assumptions the
+ *  happy path makes — see waitForCameraRelease and awaitFirstFrame. */
+export const CAMERA_RELEASE_TIMEOUT_MS = 2500
+export const FIRST_FRAME_TIMEOUT_MS = 3000
+
+/**
+ * Wait for a stream's tracks to actually report ended. Android releases the camera asynchronously
+ * after track.stop(), and a getUserMedia that races the release can fail (NotReadableError) or
+ * come back as a stream that never delivers a frame — the frozen preview of the 1.6 gate, where
+ * switching exercise while live left the screen live-looking over a dead stream. The wait is
+ * bounded: when a release never completes (a stuck device), the bound expires and the open tries
+ * anyway — openCamera's first-frame gate is the backstop that turns the tail case into a visible
+ * error with a working Start instead of a dead live screen.
+ */
+export function waitForCameraRelease(stream: MediaStream | null | undefined, timeoutMs: number = CAMERA_RELEASE_TIMEOUT_MS): Promise<void> {
+  const tracks = stream ? stream.getTracks() : []
+  const allEnded = () => tracks.every(track => track.readyState === 'ended')
+  if (!tracks.length || allEnded()) return Promise.resolve()
+  const deadline = Date.now() + timeoutMs
+  return new Promise(resolve => {
+    const tick = () => {
+      if (allEnded() || Date.now() >= deadline) resolve()
+      else setTimeout(tick, 50)
+    }
+    tick()
+  })
+}
+
+/** The element reports pixels to draw: enough state for a frame, and a frame's own size. */
+const hasPixels = (video: HTMLVideoElement): boolean =>
+  video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0
+
+/**
+ * Wait for the element's first frame, bounded. A zombie stream — the camera answered, but it was
+ * still releasing when getUserMedia was asked, so no frame ever flows — attaches and plays like
+ * a live one: without this gate the screen would sit in a live-looking state over a dead stream,
+ * the readouts frozen and the only way out a page reload. Resolves false at the bound; the caller
+ * takes the camera back off and reports the failure.
+ */
+function awaitFirstFrame(video: HTMLVideoElement, timeoutMs: number): Promise<boolean> {
+  if (hasPixels(video)) return Promise.resolve(true)
+  const deadline = Date.now() + timeoutMs
+  return new Promise(resolve => {
+    const tick = () => {
+      if (hasPixels(video)) resolve(true)
+      else if (Date.now() >= deadline) resolve(false)
+      else setTimeout(tick, 50)
+    }
+    tick()
+  })
 }
 
 /**
