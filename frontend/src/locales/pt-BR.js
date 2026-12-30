@@ -3386,7 +3386,9 @@ export const PT_BR_OVERRIDES = {
   "Wear OS watches talk to the phone through Google Play services, which F-Droid apps leave out. The APK from opengym.ch and the Google Play app have the watch link.": "Os relógios Wear OS falam com o celular através dos serviços do Google Play, que os aplicativos do F-Droid deixam de fora. O APK de opengym.ch e o aplicativo do Google Play têm a conexão com o relógio.",
   // --- Settings → Modules (1.4.4) ---
   "Beginner to Elite for your main lifts, measured against your body weight.": "De Iniciante a Elite nos seus exercícios principais, medido em relação ao seu peso corporal.",
+  "Camera tracking": "Rastreamento de câmera",
   "Change it anytime in Settings → Modules.": "Mude quando quiser em Configurações → Módulos.",
+  "Count reps and get form cues from your phone camera.": "Conte repetições e receba dicas de execução pela câmera do celular.",
   "Film a set and watch it back right under the row.": "Filme uma série e assista logo abaixo da linha.",
   "How much app do you want?": "Quanto app você quer?",
   "Log sets from your wrist on an Apple Watch, Wear OS, Garmin or Zepp watch.": "Registre séries pelo pulso em um Apple Watch, Wear OS, Garmin ou relógio Zepp.",

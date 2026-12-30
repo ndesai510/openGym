@@ -30,6 +30,8 @@ export const MODULES = [
     desc: 'Beginner to Elite for your main lifts, measured against your body weight.' },
   { id: 'videos', group: 'training', icon: 'camera', tint: 'var(--teal)', title: 'Form videos',
     desc: 'Film a set and watch it back right under the row.' },
+  { id: 'camera', group: 'training', icon: 'figureStrength', tint: 'var(--pink)', title: 'Camera tracking',
+    desc: 'Count reps and get form cues from your phone camera.' },
   { id: 'watch', group: 'training', icon: 'watch', tint: 'var(--grey)', title: 'Watch',
     desc: 'Log sets from your wrist on an Apple Watch, Wear OS, Garmin or Zepp watch.' },
   { id: 'checkin', group: 'training', icon: 'qr', tint: 'var(--blue)', title: 'Gym check-in',
