@@ -68,6 +68,11 @@ state machine, gating and per-side choice, and the five exercise configs — all
 pure TS/JS with synthetic fixtures, no browser and no MediaPipe imports. The
 MediaPipe Tasks Vision wrapper and webcam glue move into 1.4.)
 
+(Phase 1A merged — verifier APPROVE, carry-forward notes: dwell is
+frame-counted by spec, so its latency is rate-dependent; plank must route to
+openGym's timed-exercise path in 1.5; a mid-rep side handover intentionally
+orphans the old side's in-progress rep from the surfaced count.)
+
 - 1.1 Pose engine: MediaPipe Tasks Vision PoseLandmarker (lite), webcam mode,
       landmarks converted to PIXEL space before any angle math (MediaPipe
       normalises x by width, y by height — the classic bug), visibility scores.
@@ -132,9 +137,9 @@ verifier reviews the diff against acceptance criteria, coverage and openGym
 conventions → issues bounce to developer; approved merges to main → phase gate
 is a real-device test. Phase 1's gate is the phone-tripod acceptance (1.6).
 
-## Open items at kickoff
+## Open items
 
-- Public fork (default; required for a future upstream PR) vs private repo —
-  gh auth pending at kickoff; fork creation is the first remote action.
+- ~~Public fork vs private repo~~ — resolved: public fork at
+  github.com/ndesai510/openGym (`origin`); `upstream` tracks DuarteSantos8.
 - pm5-base licence check before vendoring.
 - Phone HTTPS method: LAN cert vs Tailscale (decide by Phase 1.6).
