@@ -6128,4 +6128,8 @@ export default {
   "The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.": "カメラには安全な接続が必要です。openGym を HTTPS（または localhost）で開いて、もう一度お試しください。",
   "The camera could not start. Try again.": "カメラを開始できませんでした。もう一度お試しください。",
   "This is a timed hold, not a rep cycle. Its clock comes with workout logging.": "これは時間制のホールドで、回数サイクルではありません。タイマーはワークアウト記録機能とともに提供されます.",
+  // --- Camera tracking in the workout session (FORK_PLAN 1.5) ---
+  "Track with camera": "カメラでトラッキング",
+  "The camera stopped sending video. Check the camera and try again.": "カメラが映像の送信を停止しました。カメラを確認してもう一度お試しください。",
+  "This is a timed hold. The row’s play button runs its clock and logs the seconds you held. The camera only watches your form.": "これは時間制のホールドです。行の再生ボタンがタイマーを動かし、保持した秒数を記録します。カメラはフォームだけを見ています。",
 }

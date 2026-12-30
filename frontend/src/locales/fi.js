@@ -6103,4 +6103,8 @@ export default {
   "The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.": "Kamera tarvitsee turvallisen yhteyden. Avaa openGym HTTPS:n (tai localhostin) yli ja yritä uudelleen.",
   "The camera could not start. Try again.": "Kameraa ei saatu käyntiin. Yritä uudelleen.",
   "This is a timed hold, not a rep cycle. Its clock comes with workout logging.": "Tämä on aikapito, ei toistokierros. Ajastin tulee treenikirjauksen mukana.",
+  // --- Camera tracking in the workout session (FORK_PLAN 1.5) ---
+  "Track with camera": "Seuraa kameralla",
+  "The camera stopped sending video. Check the camera and try again.": "Kamera lopetti videon lähettämisen. Tarkista kamera ja yritä uudelleen.",
+  "This is a timed hold. The row’s play button runs its clock and logs the seconds you held. The camera only watches your form.": "Tämä on aikapito. Rivin toistonappula käynnistää ajastimen ja kirjaa ylös pitämäsi sekunnit. Kamera seuraa vain asentoa.",
 }

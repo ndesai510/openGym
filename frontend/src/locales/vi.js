@@ -6162,4 +6162,8 @@ export default {
   "The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.": "Camera cần kết nối bảo mật. Hãy mở openGym qua HTTPS (hoặc trên localhost) và thử lại.",
   "The camera could not start. Try again.": "Không mở được camera. Thử lại.",
   "This is a timed hold, not a rep cycle. Its clock comes with workout logging.": "Đây là tư thế giữ theo thời gian, không phải chu kỳ lặp lại. Đồng hồ của nó sẽ có cùng tính năng ghi buổi tập.",
+  // --- Camera tracking in the workout session (FORK_PLAN 1.5) ---
+  "Track with camera": "Theo dõi bằng camera",
+  "The camera stopped sending video. Check the camera and try again.": "Camera đã ngừng gửi video. Hãy kiểm tra camera và thử lại.",
+  "This is a timed hold. The row’s play button runs its clock and logs the seconds you held. The camera only watches your form.": "Đây là tư thế giữ theo thời gian. Nút phát của hàng chạy đồng hồ của nó và ghi lại số giây bạn đã giữ. Camera chỉ quan sát form của bạn.",
 };

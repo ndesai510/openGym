@@ -6207,4 +6207,8 @@ export default {
   "The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.": "กล้องต้องการการเชื่อมต่อที่ปลอดภัย เปิด openGym ผ่าน HTTPS (หรือบน localhost) แล้วลองอีกครั้ง",
   "The camera could not start. Try again.": "ไม่สามารถเปิดกล้องได้ ลองอีกครั้ง",
   "This is a timed hold, not a rep cycle. Its clock comes with workout logging.": "นี่คือท่าค้างไว้ตามเวลา ไม่ใช่รอบการซ้ำ ตัวจับเวลาของท่าจะมากับการบันทึกการฝึก",
+  // --- Camera tracking in the workout session (FORK_PLAN 1.5) ---
+  "Track with camera": "ติดตามด้วยกล้อง",
+  "The camera stopped sending video. Check the camera and try again.": "กล้องหยุดส่งวิดีโอ ตรวจสอบกล้องแล้วลองอีกครั้ง",
+  "This is a timed hold. The row’s play button runs its clock and logs the seconds you held. The camera only watches your form.": "นี่คือท่าค้างไว้ตามเวลา ปุ่มเล่นของแถวจะเดินตัวจับเวลาและบันทึกวินาทีที่คุณค้างไว้ กล้องเพียงดูท่าทางของคุณ",
 }

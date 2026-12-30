@@ -6161,4 +6161,8 @@ export default {
   "The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.": "Kamera butuh koneksi aman. Buka openGym lewat HTTPS (atau di localhost) dan coba lagi.",
   "The camera could not start. Try again.": "Kamera tidak bisa dimulai. Coba lagi.",
   "This is a timed hold, not a rep cycle. Its clock comes with workout logging.": "Ini adalah hold berwaktu, bukan siklus repetisi. Timer-nya datang bersama pencatatan latihan.",
+  // --- Camera tracking in the workout session (FORK_PLAN 1.5) ---
+  "Track with camera": "Lacak dengan kamera",
+  "The camera stopped sending video. Check the camera and try again.": "Kamera berhenti mengirim video. Periksa kameranya dan coba lagi.",
+  "This is a timed hold. The row’s play button runs its clock and logs the seconds you held. The camera only watches your form.": "Ini hold berwaktu. Tombol play pada baris menjalankan waktunya dan mencatat detik yang kamu tahan. Kamera hanya mengawasi gerakanmu.",
 };

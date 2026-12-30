@@ -4598,6 +4598,10 @@ export const PT_BR_OVERRIDES = {
   "The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.": "A câmera precisa de uma conexão segura. Abra o openGym por HTTPS (ou em localhost) e tente novamente.",
   "The camera could not start. Try again.": "Não foi possível iniciar a câmera. Tente novamente.",
   "This is a timed hold, not a rep cycle. Its clock comes with workout logging.": "Esta é uma posição isométrica cronometrada, não um ciclo de repetições. O temporizador chega com o recurso de registrar treinos.",
+  // --- Camera tracking in the workout session (FORK_PLAN 1.5) ---
+  "Track with camera": "Rastrear com a câmera",
+  "The camera stopped sending video. Check the camera and try again.": "A câmera parou de enviar vídeo. Verifique a câmera e tente de novo.",
+  "This is a timed hold. The row’s play button runs its clock and logs the seconds you held. The camera only watches your form.": "Esta é uma posição isométrica cronometrada. O botão de reprodução da linha roda o seu temporizador e registra os segundos que você sustentou. A câmera apenas observa a sua forma.",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

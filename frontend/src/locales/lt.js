@@ -6192,4 +6192,8 @@ export default {
   "The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.": "Kamerai reikia saugaus ryšio. Atidarykite openGym per HTTPS (arba localhost) ir pabandykite dar kartą.",
   "The camera could not start. Try again.": "Nepavyko paleisti kameros. Pabandykite dar kartą.",
   "This is a timed hold, not a rep cycle. Its clock comes with workout logging.": "Tai laiko pozicija, ne kartojimų ciklas. Jos laikrodis ateis su treniruočių registracija.",
+  // --- Camera tracking in the workout session (FORK_PLAN 1.5) ---
+  "Track with camera": "Sekti su kamera",
+  "The camera stopped sending video. Check the camera and try again.": "Kamera nebegali siųsti vaizdo. Patikrinkite kamerą ir bandykite dar kartą.",
+  "This is a timed hold. The row’s play button runs its clock and logs the seconds you held. The camera only watches your form.": "Tai laiko pozicija. Eilutės grojimo mygtukas paleidžia jos laikmatį ir fiksuoja sekundes, kurias išlaikėte. Kamera tik stebi jūsų formą.",
 }

@@ -266,7 +266,7 @@ describe('the track ending mid-session', () => {
     await click(button('Start'))
     expect(button('Stop')).toBeTruthy()
     act(() => track.emit('ended'))
-    expect(host.textContent).toContain('The camera stopped sending video. Check the camera and press Start again.')
+    expect(host.textContent).toContain('The camera stopped sending video. Check the camera and try again.')
     expect(mocks.loopStops).toBe(1)
     expect(mocks.stoppedStreams).toContain(stream)
     // Start is offered again: the error stands in for a frozen screen, not a dead end.

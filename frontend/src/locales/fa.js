@@ -6162,4 +6162,8 @@ export default {
   "The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.": "دوربین به اتصال امن نیاز دارد. openGym را با HTTPS (یا روی localhost) باز کنید و دوباره تلاش کنید.",
   "The camera could not start. Try again.": "دوربین راه‌اندازی نشد. دوباره تلاش کنید.",
   "This is a timed hold, not a rep cycle. Its clock comes with workout logging.": "این یک نگه‌داشت زمان‌دار است، نه چرخه تکرار. زمان‌سنج آن با ثبت تمرین می‌آید.",
+  // --- Camera tracking in the workout session (FORK_PLAN 1.5) ---
+  "Track with camera": "رهگیری با دوربین",
+  "The camera stopped sending video. Check the camera and try again.": "دوربین دیگر ویدیو ارسال نمی‌کند. دوربین را بررسی کنید و دوباره تلاش کنید.",
+  "This is a timed hold. The row’s play button runs its clock and logs the seconds you held. The camera only watches your form.": "این یک نگه‌داشت زمان‌دار است. دکمه پخش ردیف، زمان‌سنج آن را اجرا می‌کند و ثانیه‌هایی را که نگه داشتید ثبت می‌کند. دوربین فقط فرم شما را زیر نظر می‌گیرد.",
 }

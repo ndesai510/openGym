@@ -6196,4 +6196,8 @@ export default {
   "The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.": "La cámara necesita una conexión segura. Abre openGym con HTTPS (o en localhost) e inténtalo de nuevo.",
   "The camera could not start. Try again.": "No se pudo iniciar la cámara. Inténtalo de nuevo.",
   "This is a timed hold, not a rep cycle. Its clock comes with workout logging.": "Esto es una posición sostenida con temporizador, no un ciclo de repeticiones. Tu reloj llega con el registro de entrenamientos.",
+  // --- Camera tracking in the workout session (FORK_PLAN 1.5) ---
+  "Track with camera": "Seguir con la cámara",
+  "The camera stopped sending video. Check the camera and try again.": "La cámara dejó de enviar video. Revisa la cámara e inténtalo de nuevo.",
+  "This is a timed hold. The row’s play button runs its clock and logs the seconds you held. The camera only watches your form.": "Esto es una posición sostenida con temporizador. El botón de reproducción de la fila ejecuta su reloj y registra los segundos que mantuviste. La cámara solo vigila tu forma.",
 }

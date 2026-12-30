@@ -6189,4 +6189,8 @@ export default {
   "The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.": "鏡頭需要安全連線。請透過 HTTPS（或在 localhost 上）開啟 openGym，然後重試。",
   "The camera could not start. Try again.": "鏡頭無法啟動。請重試。",
   "This is a timed hold, not a rep cycle. Its clock comes with workout logging.": "這是定時支撐，不是重複循環。它的計時器會隨著訓練記錄功能推出.",
+  // --- Camera tracking in the workout session (FORK_PLAN 1.5) ---
+  "Track with camera": "用相機追蹤",
+  "The camera stopped sending video. Check the camera and try again.": "相機已停止傳送影片。請檢查相機並重試。",
+  "This is a timed hold. The row’s play button runs its clock and logs the seconds you held. The camera only watches your form.": "這是定時支撐。該列的播放按鈕會執行計時器並記錄你保持的秒數。相機只觀察你的動作。",
 }

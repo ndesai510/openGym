@@ -28,5 +28,5 @@ export const ERROR_COPY = {
   'failed': () => t('The camera could not start. Try again.'),
   // A track that ends mid-session (device unplugged, taken over by another app): the readouts
   // would freeze without a cue, so the screen stops and says this instead (FORK_PLAN 1B).
-  'track-ended': () => t('The camera stopped sending video. Check the camera and press Start again.'),
+  'track-ended': () => t('The camera stopped sending video. Check the camera and try again.'),
 }
