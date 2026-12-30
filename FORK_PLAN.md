@@ -73,6 +73,29 @@ frame-counted by spec, so its latency is rate-dependent; plank must route to
 openGym's timed-exercise path in 1.5; a mid-rep side handover intentionally
 orphans the old side's in-progress rep from the surfaced count.)
 
+(Phase 1B merged — verifier APPROVE. Carry-forwards for 1.5:
+- Event contract: views consume the core's stream as-is (phase/rep/cue/gap/
+  side-switch); cue keys are stable (go-deeper, lock-out, step-back-into-frame
+  + depthPct); CUE_COPY in CameraTracking.jsx is the key→t() map toasts should
+  reuse, not re-derive.
+- Log sets from snapshot.reps (the surfaced count; per-side totals live in
+  channels[side].reps). createPoseSession(config, options?) takes
+  RepCounterOptions for per-workout tuning.
+- Detector lifecycle is per screen-mount (cached across Start/Stop, closed on
+  unmount). 1.5 decides shared-app-wide vs per-mount for the workout screen.
+- Two narrow async-after-unmount leaks in CameraTracking.jsx start()
+  (verifier-approved, non-blocking): unmount during the first model load leaves
+  the detector unclosed; unmount while openCamera is pending leaves the camera
+  on. Fix with an alive flag checked after each await + openCamera stopping the
+  tracks when the srcObject assignment fails; pin both with tests.
+- Plank (kind 'hold') routes through openGym's timed-exercise path. bandOf is
+  display-only — never for logging decisions.
+- A video track ending mid-set currently freezes the readouts without a cue —
+  add a track-ended listener → stop + error state.
+- The ~20 MB mediapipe assets ride in the PWA and future APKs; an upstream PR
+  would want git-lfs or a build-time fetch (NOTICE + offline loader survive
+  that switch).)
+
 - 1.1 Pose engine: MediaPipe Tasks Vision PoseLandmarker (lite), webcam mode,
       landmarks converted to PIXEL space before any angle math (MediaPipe
       normalises x by width, y by height — the classic bug), visibility scores.
