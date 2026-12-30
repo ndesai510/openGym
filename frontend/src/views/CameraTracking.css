@@ -36,3 +36,10 @@
 .cam-go { flex: 1; justify-content: center; }
 
 .cam-note { margin-top: 10px; line-height: 1.45; }
+
+/* The workout session's tracker (FORK_PLAN 1.5): the panel inside an exercise block reuses the
+   stage, readouts, tip, note, error and controls classes above; these are the two it adds — the
+   panel's own grouping under the column header, and the "Log set" suggestion under the controls
+   once the counted set has reached its planned reps. */
+.camset { margin-top: 10px; }
+.camset-log { width: 100%; justify-content: center; margin-top: 8px; }

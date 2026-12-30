@@ -94,6 +94,8 @@ import { RecordMark, RecordHintLine } from '../components/SetRecord.jsx'
 import { setNoteOf } from '../lib/set-notes.js'
 import { SET_TAGS, setTagOf, setTagName, withSetTag } from '../lib/set-tags.js'
 import { isOn } from '../lib/modules.js'
+import { trackingForExercise } from '../lib/tracking-exercises.ts'
+import CameraSetTracker from '../components/CameraSetTracker.jsx'
 import CardioEffortChip from '../components/CardioEffortChip.jsx'
 import { tempoSheet, tempoGuideSheet, repHoldGuideSheet, TempoTag, RepHoldTag } from '../components/Tempo.jsx'
 import { repHoldOf } from '../lib/rep-hold.ts'
@@ -219,7 +221,7 @@ function LadderNext ({ entry, next }) {
   </div>
 }
 
-function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, onToggleSide, onField, onAddSet, onRemoveSet, onAddWarmup, onKeepWarmups, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, routineUpdate, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
+function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, onToggleSide, onField, onAddSet, onRemoveSet, onAddWarmup, onKeepWarmups, onAskCoach, onRemoveSetAt, onCopySetAt, onStartTimed, onTrackedSet, onPairPrev, onPairNext, onSetRowRef, onProgressionSettings, onRest, onNoProg, routineUpdate, onSwap, onSwapBackup, onMoveUp, onMoveDown, canMoveUp, canMoveDown, onRemoveExercise, busy }) {
   // The block reads the state as its exercise sees it (lib/ex-unit.js): in the exercise's own
   // weight unit when it has one (#657), so its rows, steppers, plates, owned weights, "last time"
   // and records all speak that unit. Every change goes through inEntryUnit or the parent's
@@ -347,6 +349,14 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   const mode = modeOf({ ...(entry.target || {}), id: entry.id })
   const cardio = mode === 'cardio'
   const timed = mode === 'time'
+  // Camera tracking (FORK_PLAN 1.5): a planned exercise the camera module counts gets a live
+  // counter in this block, and its sets log through the session's own tick (onTrackedSet). The
+  // gate is this one condition: module off, a saved workout being edited, a session logged into
+  // the past, or a mode the config does not count (a reps config on a timed row) — no panel, and
+  // the block is exactly what it was. The id ↔ config match is data (the configs' catalogue
+  // links); the pure core imports no catalogue.
+  const camConfig = !editing && !S.active?.backfill && isOn(S, 'camera') ? trackingForExercise(entry.id) : null
+  const camTracker = camConfig && (camConfig.kind === 'reps' ? mode === 'reps' : mode === 'time') ? camConfig : null
   // The history the rows were built from: before the session's day when it is logged into the
   // past (sessionHistory), so "last time", the best set and the Best chip are not from later on.
   const H = sessionHistory(S)
@@ -1062,6 +1072,10 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
         ? <button type="button" className="hd-swap" onClick={switchCardioBy} aria-label={byDist ? t('Log speed instead') : t('Log distance instead')}
           title={byDist ? t('Log speed instead') : t('Log distance instead')}>{col2.hd}<Icon name="swap" /></button>
         : col2.hd}</span>}{col3 && <span className={col3.eff ? 'eff-sp' : 'r-sp inc-sp'}>{col3.hd}</span>}{timed && <span className="ck-sp" />}<span className="ck-sp" /></div>
+      {/* The camera tracker (FORK_PLAN 1.5), when this exercise is one the module counts and the
+          module is on: live count, cue toasts, and the set's log through onTrackedSet. Module off
+          or no match: camTracker is null and nothing here renders — the block is as it was. */}
+      {camTracker && <CameraSetTracker sets={entry.sets} config={camTracker} onLogSet={onTrackedSet} />}
       <span id={optsId} className="vh">{t('Options: copy, remove')}</span>
       {entry.sets.map((s, i) => {
         const warm = isWarmupRow(s)
@@ -1925,6 +1939,7 @@ function ActiveWorkout() {
     onRemoveSetAt: (i, onFocusProgress) => removeSetAt(idx, i, onFocusProgress),
     onCopySetAt: i => copyActiveSet(idx, i),
     onStartTimed: (i, onFocusProgress) => startTimed(idx, i, onFocusProgress),
+    onTrackedSet: (i, reps) => logTrackedSet(idx, i, reps),
     onProgressionSettings: editing ? null : () => openProgressionSettings(idx),
     onRest: editing ? null : () => openExerciseRest(idx),
     onNoProg: routineKeepsOut(A.entries[idx]) ? null : on => setNoProg(idx, on),
@@ -2548,6 +2563,15 @@ function ActiveWorkout() {
       }
       onFocusProgress?.({ unitDone: freshUnitDone })
     }
+  }
+  // A camera-counted set (FORK_PLAN 1.5): the count lands in the row first — exactly as the
+  // watch's setDone does it — and then the ordinary tick runs (rest, the high-water mark, the
+  // end-of-workout sheet), so progression, history and the muscle map read a camera set as any
+  // logged set. No typo check: the count came from the tracker, not from a finger. The row is
+  // only written while it is still open and not a per-side row (the tracker counts plain sets).
+  const logTrackedSet = (idx, i, reps) => {
+    mutEntry(idx, en => { const s = en.sets[i]; if (s && !s.done && !isSideSet(s)) s.r = reps })
+    toggle(idx, i, undefined)
   }
   // A tap that ticks a set whose weight or reps look mistyped (300 for 30, 8 for 80; see
   // lib/typo-check.js) asks first: what you tick becomes last time, the next target and maybe a
