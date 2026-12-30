@@ -1,0 +1,178 @@
+// The browser glue for camera rep tracking (task 1.4): webcam frames → PoseLandmarker → the pure
+// session, and the camera's lifecycle around them. This is the only file in the tracking stack
+// that touches the browser or MediaPipe; the maths stays in pose-tracking.ts / rep-counter.ts and
+// the mapping in pose-mapping.ts, and nothing here re-implements any of it — the loop feeds the
+// session and hands its events back.
+//
+// Offline-first assets (NOTICE.md carries the attribution), vendored under frontend/public and
+// loaded from the app's own origin — no runtime CDN fetches anywhere:
+//   - mediapipe/wasm/vision_wasm_internal.js + .wasm — copied out of @mediapipe/tasks-vision
+//     1.5.0 (345,233 + 13,793,926 bytes). The package's default fileset points at gstatic.com;
+//     forVisionTasks is always handed the local base below instead.
+//   - mediapipe/pose_landmarker_lite.task — the Pose Landmarker LITE float16 model (5,777,746
+//     bytes), downloaded once at dev time from the official MediaPipe model storage.
+// Both ride the service worker's network-first cache, so counting works offline after the first
+// fetch on a given build.
+//
+// Privacy (AGENTS rule 6): frames are decoded on the device; only landmark coordinates reach the
+// session. Nothing here uploads, stores or logs video.
+
+import type { TrackingEvent } from './rep-counter.ts'
+import type { PoseSession } from './pose-session.ts'
+import type { Landmark } from './pose-tracking.ts'
+
+/**
+ * What the loop needs from a loaded PoseLandmarker, structurally: the real class from
+ * @mediapipe/tasks-vision satisfies it, and so does a test fake. The package's own types are not
+ * imported — the library is loaded at runtime in the browser only, and the shape used here is the
+ * whole of it.
+ */
+export interface PoseDetector {
+  detectForVideo(
+    video: HTMLVideoElement,
+    timestamp: number,
+  ): { landmarks?: readonly (readonly Landmark[] | null | undefined)[] | null | undefined } | null | undefined
+}
+
+/** Where the camera could not open, in the words the screen has copy for. */
+export type CameraErrorCode = 'insecure' | 'denied' | 'no-camera' | 'failed'
+
+/**
+ * Why this browser cannot offer a camera at all, or null when it can try. The camera needs a
+ * secure context — HTTPS, or localhost for development — so a plain-HTTP page gets the honest
+ * answer before getUserMedia ever rejects with an opaque SecurityError.
+ */
+export function cameraBlock(): CameraErrorCode | null {
+  if (typeof window !== 'undefined' && window.isSecureContext === false) return 'insecure'
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return 'no-camera'
+  return null
+}
+
+/** A getUserMedia rejection, in the same words: refused, no device, or something else. */
+export function classifyCameraError(e: unknown): CameraErrorCode {
+  const name = e && typeof e === 'object' && 'name' in e ? String((e as { name?: unknown }).name) : ''
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'denied'
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return 'no-camera'
+  return 'failed'
+}
+
+export type CameraOpening =
+  | { ok: true; stream: MediaStream; /** Which camera answered, for the mirror default. */ facing: 'user' | 'environment' }
+  | { ok: false; code: CameraErrorCode }
+
+/**
+ * Open the camera into `video` and leave it playing: the rear one by default (a phone on a
+ * tripod, which is how the exercise tips ask for it), the front one where there is no rear. The
+ * stream's own report of which camera answered decides the facing when it says, so the screen can
+ * mirror the way a camera app does without asking.
+ */
+export async function openCamera(video: HTMLVideoElement, facing: 'user' | 'environment' = 'environment'): Promise<CameraOpening> {
+  const blocked = cameraBlock()
+  if (blocked) return { ok: false, code: blocked }
+  let stream: MediaStream
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: false })
+  } catch (e) {
+    return { ok: false, code: classifyCameraError(e) }
+  }
+  video.srcObject = stream
+  try { await video.play() } catch { /* autoplay rules; the frames arrive when they may */ }
+  const reported = stream.getVideoTracks()[0]?.getSettings?.().facingMode
+  return { ok: true, stream, facing: reported === 'user' || reported === 'environment' ? reported : facing }
+}
+
+/** Every track of a stream off: the camera light goes out with the screen. */
+export function stopCamera(stream: MediaStream | null | undefined): void {
+  if (!stream) return
+  for (const track of stream.getTracks()) track.stop()
+}
+
+/**
+ * MediaPipe wants strictly increasing timestamps in milliseconds, and two frames can land in the
+ * same one: the clock never goes backwards or repeats, whatever the device reports.
+ */
+export const nextTimestamp = (prev: number, now: number): number => Math.max(prev + 1, Math.round(now))
+
+export interface PoseLoopOptions {
+  video: HTMLVideoElement
+  detector: PoseDetector
+  session: PoseSession
+  /**
+   * Called with every frame's events — an empty array on a frame that changed nothing, which is
+   * what lets the screen refresh its readouts on the same beat as the counting — and with the
+   * frame's landmarks, so the screen can draw the skeleton overlay on the same beat too.
+   */
+  onEvents: (
+    events: TrackingEvent[],
+    people: readonly (readonly Landmark[] | null | undefined)[] | null | undefined,
+  ) => void
+  /** Test seams: the frame scheduler and the clock. The browser default is requestAnimationFrame
+   *  and performance.now(). */
+  schedule?: (cb: () => void) => number
+  cancel?: (id: number) => void
+  now?: () => number
+}
+
+/**
+ * Run the detection loop: one frame per animation frame, as long as the video has pixels to give.
+ * Returns the stop function — call it when the screen closes or counting stops; the loop never
+ * runs twice for one stop. A frame the detector chokes on is skipped (the counter reads it as the
+ * gap it is), not fatal: one bad frame must not end a set.
+ */
+export function runPoseLoop(opts: PoseLoopOptions): () => void {
+  const schedule = opts.schedule ?? (cb => requestAnimationFrame(cb))
+  const cancel = opts.cancel ?? (id => cancelAnimationFrame(id))
+  const now = opts.now ?? (() => performance.now())
+  let last = 0
+  let stopped = false
+  let id = 0
+  const tick = () => {
+    if (stopped) return
+    const v = opts.video
+    if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+      const ts = nextTimestamp(last, now())
+      const dt = last === 0 ? 0 : (ts - last) / 1000
+      last = ts
+      try {
+        const result = opts.detector.detectForVideo(v, ts)
+        const people = result?.landmarks
+        opts.onEvents(opts.session.feed(people, v.videoWidth, v.videoHeight, dt), people)
+      } catch { /* a dropped frame is a gap for the counter; the loop carries on */ }
+    }
+    id = schedule(tick)
+  }
+  id = schedule(tick)
+  return () => { stopped = true; cancel(id) }
+}
+
+const MODEL_SHA256 = '59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a'
+
+/** A vendored asset's absolute URL, resolved against the document: a subpath deployment (the app
+ *  served under /myGym/, #238) keeps working, and the fileset never falls back to the CDN. */
+export function assetURL(path: string): string {
+  return new URL(path, document.baseURI).href
+}
+
+/**
+ * Load the Pose Landmarker: the wasm runtime and the model from the app's own origin, one pose at
+ * a time, in video mode. GPU first — it is what keeps a 30 fps set smooth on a phone — and CPU
+ * when the GPU delegate is not there (an old GL stack, a blocked backend): slower, still counting.
+ */
+export async function loadPoseDetector(): Promise<PoseDetector> {
+  const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision')
+  const fileset = await FilesetResolver.forVisionTasks(assetURL('mediapipe/wasm'))
+  const options = (delegate: 'GPU' | 'CPU') => ({
+    baseOptions: {
+      modelAssetPath: assetURL('mediapipe/pose_landmarker_lite.task'),
+      modelAssetSha256: MODEL_SHA256,
+      delegate,
+    },
+    runningMode: 'VIDEO' as const,
+    numPoses: 1,
+  })
+  try {
+    return await PoseLandmarker.createFromOptions(fileset, options('GPU'))
+  } catch (e) {
+    return await PoseLandmarker.createFromOptions(fileset, options('CPU'))
+  }
+}

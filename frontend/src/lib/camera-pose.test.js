@@ -1,0 +1,153 @@
+// The browser glue's testable parts (camera-pose.ts): the error words, the timestamp clock, and
+// the detection loop driven by a fake video, a fake detector and an injected scheduler — the
+// camera hardware itself is task 1.6's on-device gate, and these tests do not pretend otherwise.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cameraBlock, classifyCameraError, nextTimestamp, openCamera, runPoseLoop, stopCamera } from './camera-pose.ts'
+
+const domError = name => Object.assign(new Error(name), { name })
+
+// A video element with pixels to give, and the seams the loop takes.
+const video = (extra = {}) => ({ readyState: 2, videoWidth: 1280, videoHeight: 720, srcObject: null, play: vi.fn(async () => {}), ...extra })
+const fakeStream = facing => {
+  const track = { stop: vi.fn(), getSettings: () => ({ facingMode: facing }) }
+  return { track, stream: { getTracks: () => [track], getVideoTracks: () => [track] } }
+}
+
+// The loop's scheduler, stepped by hand: queue the frame callbacks, run them when told to.
+const pump = () => {
+  let queued = []
+  return {
+    schedule: cb => { queued.push(cb); return queued.length },
+    cancel: () => { queued = [] },
+    step: () => { const run = queued; queued = []; for (const cb of run) cb() },
+    pending: () => queued.length,
+  }
+}
+
+const sessionSpy = () => {
+  const calls = []
+  return { calls, session: { feed: (...args) => { calls.push(args); return [] }, snapshot: () => ({}) } }
+}
+
+describe('the error words', () => {
+  it('a refusal is denied, a missing device is no-camera, anything else is failed', () => {
+    expect(classifyCameraError(domError('NotAllowedError'))).toBe('denied')
+    expect(classifyCameraError(domError('SecurityError'))).toBe('denied')
+    expect(classifyCameraError(domError('NotFoundError'))).toBe('no-camera')
+    expect(classifyCameraError(domError('DevicesNotFoundError'))).toBe('no-camera')
+    expect(classifyCameraError(domError('NotReadableError'))).toBe('failed')
+    expect(classifyCameraError(new Error('plain'))).toBe('failed')
+    expect(classifyCameraError(null)).toBe('failed')
+    expect(classifyCameraError(undefined)).toBe('failed')
+  })
+
+  it('a plain-HTTP page is told so before the camera is ever asked', () => {
+    vi.stubGlobal('window', { isSecureContext: false })
+    expect(cameraBlock()).toBe('insecure')
+    vi.stubGlobal('window', { isSecureContext: true })
+    vi.stubGlobal('navigator', {})
+    expect(cameraBlock()).toBe('no-camera')
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn() } })
+    expect(cameraBlock()).toBe(null)
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('the timestamp clock', () => {
+  it('never repeats or goes backwards, even inside one millisecond', () => {
+    expect(nextTimestamp(0, 1000)).toBe(1000)
+    expect(nextTimestamp(1000, 1000)).toBe(1001)
+    expect(nextTimestamp(1000, 999)).toBe(1001)
+    expect(nextTimestamp(5, 10.4)).toBe(10)
+  })
+})
+
+describe('the detection loop', () => {
+  it('feeds the session once per frame, dt 0 first and the real interval after', () => {
+    const { calls, session } = sessionSpy()
+    const p = pump()
+    let t = 1000
+    const events = []
+    const seen = []
+    const person = [{ x: 0.5, y: 0.5, visibility: 0.9 }]
+    const stop = runPoseLoop({
+      video: video(), detector: { detectForVideo: () => ({ landmarks: [person] }) },
+      session, onEvents: (es, people) => { events.push(es); seen.push(people) }, schedule: p.schedule, cancel: p.cancel, now: () => t,
+    })
+    p.step()
+    expect(calls).toHaveLength(1)
+    expect(calls[0][1]).toBe(1280) // the video's own pixel size rides along
+    expect(calls[0][3]).toBe(0)
+    t = 1033
+    p.step()
+    expect(calls[1][3]).toBeCloseTo(0.033)
+    expect(events).toHaveLength(2) // every frame reports, empty arrays included
+    expect(seen).toEqual([[person], [person]]) // ...and the landmarks ride along for the overlay
+    stop()
+    expect(p.pending()).toBe(0)
+  })
+
+  it('waits for pixels, skips a frame the detector chokes on, and really stops', () => {
+    const { calls, session } = sessionSpy()
+    const p = pump()
+    const v = video({ readyState: 0 })
+    let calls0 = 0
+    const stop = runPoseLoop({
+      video: v,
+      detector: { detectForVideo: () => { calls0 += 1; if (calls0 === 1) throw domError('boom'); return null } },
+      session, onEvents: () => {}, schedule: p.schedule, cancel: p.cancel, now: () => 1000,
+    })
+    p.step() // no pixels yet
+    expect(calls).toHaveLength(0)
+    v.readyState = 2
+    p.step() // the detector's first frame throws: the loop carries on
+    expect(calls).toHaveLength(0)
+    p.step() // ...and the next frame is fed
+    expect(calls).toHaveLength(1)
+    stop()
+    p.step()
+    expect(calls).toHaveLength(1)
+  })
+})
+
+describe('the camera lifecycle', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('opens into the video element and reports which camera answered', async () => {
+    const { track, stream } = fakeStream('environment')
+    const gUM = vi.fn(async () => stream)
+    vi.stubGlobal('window', { isSecureContext: true })
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: gUM } })
+    const v = video()
+    const opened = await openCamera(v)
+    expect(opened.ok).toBe(true)
+    expect(gUM).toHaveBeenCalledWith({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+    expect(v.srcObject).toBe(stream)
+    expect(v.play).toHaveBeenCalled()
+    expect(opened.facing).toBe('environment')
+    expect(track.stop).not.toHaveBeenCalled()
+    stopCamera(stream)
+    expect(track.stop).toHaveBeenCalled()
+  })
+
+  it('a refusal comes back as the denied code, with nothing attached', async () => {
+    vi.stubGlobal('window', { isSecureContext: true })
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => { throw domError('NotAllowedError') }) } })
+    const v = video()
+    expect(await openCamera(v)).toEqual({ ok: false, code: 'denied' })
+    expect(v.srcObject).toBe(null)
+  })
+
+  it('a page the camera cannot run on is answered before getUserMedia is asked', async () => {
+    vi.stubGlobal('window', { isSecureContext: false })
+    const gUM = vi.fn()
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: gUM } })
+    expect(await openCamera(video())).toEqual({ ok: false, code: 'insecure' })
+    expect(gUM).not.toHaveBeenCalled()
+  })
+
+  it('stopping a stream that is not there does nothing', () => {
+    expect(() => stopCamera(null)).not.toThrow()
+    expect(() => stopCamera(undefined)).not.toThrow()
+  })
+})
