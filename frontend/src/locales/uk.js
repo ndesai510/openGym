@@ -3994,7 +3994,7 @@ export default {
   "Body and health": "Тіло і здоров'я",
   "Camera tracking": "Відстеження камерою",
   "Change it anytime in Settings → Modules.": "Змінити можна будь-коли: Налаштування → Модулі.",
-  "Count reps and get form cues from your phone camera.": "Лічіть повторення та отримуйте підказки щодо техніки з камери телефона.",
+  "Count reps and get form cues from your phone camera.": "Лічи повторення та отримуй підказки щодо техніки з камери телефона.",
   "Extras": "Додатково",
   "Film a set and watch it back right under the row.": "Зніми підхід на відео й переглянь його просто під рядком.",
   "Form videos": "Відео техніки",

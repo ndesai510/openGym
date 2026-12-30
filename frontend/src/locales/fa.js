@@ -3961,7 +3961,7 @@ export default {
   'Body and health': 'بدن و سلامت',
   'Camera tracking': 'ردیابی دوربین',
   'Change it anytime in Settings → Modules.': 'هر وقت خواستید در تنظیمات ← ماژول‌ها تغییرش دهید.',
-  'Count reps and get form cues from your phone camera.': 'تکرارها را بشمار و نکات فرم را از دوربین گوشی‌ات بگیر.',
+  'Count reps and get form cues from your phone camera.': 'تکرارها را بشمارید و نکات فرم را از دوربین گوشی‌تان بگیرید.',
   'Extras': 'امکانات اضافه',
   'Film a set and watch it back right under the row.': 'از یک ست فیلم بگیرید و درست زیر همان ردیف دوباره تماشایش کنید.',
   'Form videos': 'ویدیوهای فرم',

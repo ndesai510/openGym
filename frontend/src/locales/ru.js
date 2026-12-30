@@ -4001,7 +4001,7 @@ export default {
   "Body and health": "Тело и здоровье",
   "Camera tracking": "Отслеживание камерой",
   "Change it anytime in Settings → Modules.": "Можно поменять в любой момент: Настройки → Модули.",
-  "Count reps and get form cues from your phone camera.": "Считайте повторения и получайте подсказки по технике с камеры телефона.",
+  "Count reps and get form cues from your phone camera.": "Считай повторения и получай подсказки по технике с камеры телефона.",
   "Extras": "Дополнительно",
   "Film a set and watch it back right under the row.": "Сними подход на видео и пересмотри его прямо под строкой.",
   "Form videos": "Видео техники",

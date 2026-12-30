@@ -3986,7 +3986,7 @@ export default {
   "Body and health": "Kūnas ir sveikata",
   "Camera tracking": "Kameros sekimas",
   "Change it anytime in Settings → Modules.": "Pakeiskite bet kada skiltyje Nustatymai → Moduliai.",
-  "Count reps and get form cues from your phone camera.": "Skaičiuok pakartojimus ir gauk formos patarimų iš telefono kameros.",
+  "Count reps and get form cues from your phone camera.": "Skaičiuokite pakartojimus ir gaukite formos patarimų iš telefono kameros.",
   "Extras": "Papildomi moduliai",
   "Film a set and watch it back right under the row.": "Nufilmuokite seriją ir peržiūrėkite ją tiesiai po eilute.",
   "Form videos": "Formos vaizdo įrašai",
