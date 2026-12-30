@@ -123,7 +123,10 @@ orphans the old side's in-progress rep from the surfaced count.)
       owner means another app that opened the camera first can "steal" it
       mid-session; focus mode has no tracking panel; the practice screen's
       plank note is stale now that workout logging exists (bundle a small copy
-      fix with 1.6 feedback).
+      fix with 1.6 feedback). Freeze-fix verifier findings (same batch): a
+      stale cue toast can linger after a live exercise switch (one-line
+      setCue(null)); unmount-during-release-wait is unpinned by tests; the dev
+      log shows a React duplicate-key console error worth chasing.
 
 ### Phase 2 — Machine metrics (cardio)
 
