@@ -62,6 +62,12 @@ MediaPipe / BLE imports) so they are unit-testable and run in openGym CI.
 
 ### Phase 1 — Camera rep counting (strength)
 
+(Orchestrator regrouping: 1.1's pure parts + 1.2 + 1.3 ship as one developer
+task, "Phase 1A — tracking core": coordinate conversion, angle math, EMA, the
+state machine, gating and per-side choice, and the five exercise configs — all
+pure TS/JS with synthetic fixtures, no browser and no MediaPipe imports. The
+MediaPipe Tasks Vision wrapper and webcam glue move into 1.4.)
+
 - 1.1 Pose engine: MediaPipe Tasks Vision PoseLandmarker (lite), webcam mode,
       landmarks converted to PIXEL space before any angle math (MediaPipe
       normalises x by width, y by height — the classic bug), visibility scores.

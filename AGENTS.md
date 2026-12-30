@@ -51,6 +51,13 @@ npm test                      # frontend test suite
    IFrame embeds only.
 6. **Privacy**: camera frames never leave the device; no telemetry; secrets and
    `.env` are never committed.
+7. **Locale packs**: a new module's title and desc go into all 29 files under
+   `frontend/src/locales/` (flat `"English": "translation"` entries). The
+   translation test requires every searchable Settings title in every pack, and
+   `check-locales` enforces key sync. pt-BR strings go through `PT_BR_OVERRIDES`
+   per that file's fingerprint test — never break the inheritance fingerprint.
+   Register (formal/informal) must match the neighbours inside each pack: the
+   ru/uk modules blocks are informal ты, fa/lt are formal.
 
 ## Agent roles (dev-workflow)
 
