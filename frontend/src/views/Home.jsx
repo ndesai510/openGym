@@ -299,6 +299,14 @@ export default function Home() {
             action={<Icon name="chevronRight" className="chev" />} />
         </div>
       ) },
+      // The camera rep-tracking practice screen (FORK_PLAN 1.4): a quick tap to count a set from
+      // the phone camera, on the tripod. Module off, the card is not here at all.
+      { id: 'camera', node: on('camera') && (
+        <div className="card tap-host">
+          <CardHead icon="figureStrength" tint="var(--pink)" title={t('Camera tracking')} open={{ onClick: () => nav('/camera') }}
+            action={<Icon name="chevronRight" className="chev" />} />
+        </div>
+      ) },
       { id: 'bodyweight', node: on('body') && <div className="card">
       {/* one trailing action, Log; the goal lives with the goal line and the weigh-ins below (P2) */}
       <CardHead icon="scale" tint="var(--teal)" title={t('Body weight')} className="bw-head"

@@ -1,0 +1,198 @@
+// @vitest-environment happy-dom
+// The camera practice screen (FORK_PLAN 1.4): the exercise chips and tips, the start/stop flow,
+// the readouts fed by the real pure session, the cues, the error words, the mirror toggle, and
+// the timed hold (plank) the screen refuses to count. The camera hardware is task 1.6's gate:
+// lib/camera-pose.ts is mocked here, and the loop's frame is driven by hand — the session doing
+// the counting is the real one, so the wiring from core events to screen is what these pin.
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  blocked: null,
+  openCamera: async () => ({ ok: false, code: 'failed' }),
+  loadDetector: async () => ({ detectForVideo: () => null }),
+  loop: null,
+  loopStops: 0,
+  stoppedStreams: [],
+}))
+vi.mock('../lib/camera-pose.ts', () => ({
+  cameraBlock: () => mocks.blocked,
+  openCamera: (...a) => mocks.openCamera(...a),
+  loadPoseDetector: () => mocks.loadDetector(),
+  runPoseLoop: opts => { mocks.loop = opts; return () => { mocks.loopStops += 1 } },
+  stopCamera: s => { mocks.stoppedStreams.push(s) },
+}))
+vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
+
+import CameraTracking from './CameraTracking.jsx'
+import { TRACKING_EXERCISES } from '../lib/tracking-exercises.ts'
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const W = 1280
+const H = 720
+const lm = (px, py) => ({ x: px / W, y: py / H, z: 0, visibility: 0.9 })
+
+// One MediaPipe-shaped 33-point frame with the squat's knee triples at `deg` (the joint's
+// interior angle in pixels), built the way pose-session.test.js builds them.
+const squatPerson = deg => {
+  const pts = Array.from({ length: 33 }, (_, i) => lm(100 + i * 10, 100 + (i % 7) * 10))
+  const rad = (deg * Math.PI) / 180
+  for (const [hip, knee, ankle] of [[23, 25, 27], [24, 26, 28]]) {
+    pts[hip] = lm(640 + 200 * Math.cos(rad), 360 - 200 * Math.sin(rad))
+    pts[knee] = lm(640, 360)
+    pts[ankle] = lm(840, 360)
+  }
+  return pts
+}
+
+const fakeStream = () => {
+  const track = { stop: vi.fn() }
+  return { track, stream: { getTracks: () => [track], getVideoTracks: () => [track] } }
+}
+
+// Drive one frame of the mocked loop: the real session counts it, the screen refreshes on it.
+// Long holds so the smoothed angle settles inside the zones the way real reps do.
+const frame = (deg, n = 30) => {
+  for (let i = 0; i < n; i++) {
+    const person = squatPerson(deg)
+    const events = mocks.loop.session.feed([person], W, H, 1 / 30)
+    act(() => mocks.loop.onEvents(events, [person]))
+  }
+}
+
+let host, root, liveStream
+beforeEach(() => {
+  mocks.blocked = null
+  mocks.loop = null
+  mocks.loopStops = 0
+  mocks.stoppedStreams = []
+  liveStream = fakeStream().stream
+  mocks.openCamera = async () => ({ ok: true, stream: liveStream, facing: 'environment' })
+  mocks.loadDetector = async () => ({ detectForVideo: () => null })
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove() })
+
+const mount = () => act(async () => { root.render(<CameraTracking />) })
+const button = text => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === text)
+const chip = text => [...host.querySelectorAll('.cam-exercises .chip')].find(b => b.textContent.trim() === text)
+const click = async el => { await act(async () => { el.click() }) }
+
+describe('the practice screen', () => {
+  it('opens on the five tracked exercises, the squat tip, and Start', async () => {
+    await mount()
+    expect(host.querySelector('h1').textContent).toBe('Camera tracking')
+    const TITLES = { squat: 'Squat', 'push-up': 'Push-up', 'bicep-curl': 'Bicep curl', 'jumping-jack': 'Jumping jack', plank: 'Plank' }
+    for (const ex of TRACKING_EXERCISES) expect(chip(TITLES[ex.id]), ex.id).toBeTruthy()
+    expect(host.textContent).toContain('Side-on camera, whole body in frame')
+    expect(button('Start').disabled).toBe(false)
+    expect(button('Stop')).toBeUndefined()
+  })
+
+  it('start opens the camera, and the readouts count what the core emits', async () => {
+    await mount()
+    await click(button('Start'))
+    expect(button('Stop')).toBeTruthy()
+    expect(mocks.loop).toBeTruthy()
+    // One full squat: rest, down into active, back up — the count goes up on the RETURN to rest.
+    // The holds are long because the screen's session runs the real smoothing time constant:
+    // thirty frames at 30 fps settle the filtered angle inside the zone, as a real hold does.
+    frame(165); frame(95); frame(165)
+    expect(host.textContent).toContain('Reps')
+    const reps = host.querySelector('.cam-readouts .cam-fig .cam-num')
+    expect(reps.textContent).toBe('1')
+    // Settled back at rest: the phase names the zone, and the angle is a degree reading.
+    expect(host.textContent).toContain('Rest')
+    expect(host.textContent).toMatch(/\d+°/)
+    expect(host.textContent).toContain('Knee')
+    // The set clock runs on the core's own seconds.
+    expect(host.textContent).toMatch(/\d+:\d\d/)
+  })
+
+  it('a partial rep surfaces the cue with the depth reached, never a count', async () => {
+    await mount()
+    await click(button('Start'))
+    frame(165)
+    frame(120) // a dip into the dead band: 75% of the rest→active range, past the cue floor
+    frame(165)
+    const cue = host.querySelector('.cam-cue')
+    expect(cue?.textContent).toContain('Go deeper')
+    expect(cue?.textContent).toMatch(/\d+%/)
+    const reps = host.querySelector('.cam-readouts .cam-fig .cam-num')
+    expect(reps.textContent).toBe('0')
+  })
+
+  it('stop releases the camera and clears the screen back to Start', async () => {
+    await mount()
+    await click(button('Start'))
+    await click(button('Stop'))
+    expect(mocks.loopStops).toBe(1)
+    expect(mocks.stoppedStreams).toEqual([liveStream])
+    expect(button('Start')).toBeTruthy()
+    expect(button('Stop')).toBeUndefined()
+    expect(host.querySelector('.cam-readouts')).toBeNull()
+  })
+
+  it('each mode (the curl) reads both arms on their own', async () => {
+    await mount()
+    await click(chip('Bicep curl'))
+    expect(host.textContent).toContain('Facing the camera, upper body in frame')
+    await click(button('Start'))
+    // Each arm reads on its own: its angle, its phase, its side. The joint is the exercise's.
+    expect(host.textContent).toContain('Left')
+    expect(host.textContent).toContain('Right')
+    expect(host.textContent).toContain('Get ready')
+  })
+
+  it('the mirror toggle flips the preview and stays flipped', async () => {
+    await mount()
+    const stage = host.querySelector('.cam-stage')
+    expect(stage.classList.contains('mirrored')).toBe(false)
+    await click(button('Mirror'))
+    expect(host.querySelector('.cam-stage').classList.contains('mirrored')).toBe(true)
+    expect(button('Mirror').getAttribute('aria-pressed')).toBe('true')
+  })
+})
+
+describe('the camera cannot run here', () => {
+  it('a plain-HTTP page is told so before Start is ever pressed', async () => {
+    mocks.blocked = 'insecure'
+    const open = vi.fn(mocks.openCamera)
+    mocks.openCamera = open
+    await mount()
+    expect(host.textContent).toContain('The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.')
+    expect(button('Start').disabled).toBe(true)
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('a refusal is answered with the app’s own words, and Start is offered again', async () => {
+    mocks.openCamera = async () => ({ ok: false, code: 'denied' })
+    await mount()
+    await click(button('Start'))
+    expect(host.textContent).toContain('Camera access was denied. Allow it in your browser and try again.')
+    expect(button('Start')).toBeTruthy()
+    expect(button('Start').disabled).toBe(false)
+  })
+
+  it('a failing start says it could not start', async () => {
+    mocks.openCamera = async () => { throw new Error('boom') }
+    await mount()
+    await click(button('Start'))
+    expect(host.textContent).toContain('The camera could not start. Try again.')
+  })
+})
+
+describe('the timed hold', () => {
+  it('plank is refused as a hold: the note stands in for the counter', async () => {
+    await mount()
+    await click(chip('Plank'))
+    expect(host.textContent).toContain('This is a timed hold, not a rep cycle. Its clock comes with workout logging.')
+    expect(button('Start')).toBeUndefined()
+    expect(host.querySelector('.cam-stage')).toBeNull()
+    expect(host.textContent).toContain('Side-on camera, whole body in frame')
+  })
+})

@@ -1,0 +1,38 @@
+/* The camera rep-tracking practice screen (FORK_PLAN 1.4): the stage the video and the skeleton
+   share, the readouts under it, the cue line, and the controls. The stage takes the video's own
+   shape (width 100%, height auto) so the overlay canvas — sized to the video's pixels — lands
+   exactly on the frame, with no cropping and no letterboxing; a mirrored preview mirrors the
+   stage, video and canvas together. */
+
+.cam-exercises { margin: 2px 0 8px; }
+.cam-tip { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.cam-tip .icn { flex: none; }
+
+.cam-stage { position: relative; min-height: 180px; border-radius: var(--r-card); overflow: hidden;
+  background: #000; display: flex; align-items: center; justify-content: center; }
+.cam-video { display: block; width: 100%; height: auto; }
+.cam-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cam-stage.mirrored .cam-video, .cam-stage.mirrored .cam-overlay { transform: scaleX(-1); }
+.cam-stage-idle { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: rgba(255, 255, 255, 0.35); font-size: 42px; }
+
+.cam-readouts { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 12px; }
+.cam-fig { display: flex; flex-direction: column; gap: 2px; min-width: 64px; }
+.cam-num { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.cam-phase { font-size: var(--fs-footnote); font-weight: 600; color: var(--acc); }
+
+.cam-cue { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; padding: 10px 12px;
+  border-radius: var(--r); background: var(--acc-soft); font-weight: 600; }
+.cam-cue-depth { font-variant-numeric: tabular-nums; }
+
+/* The red tint with its plain stand-in first, the way .btn.danger does it: Safari before 16.2
+   has no color-mix() (color-mix-fallback.test.js). */
+.cam-error { margin-top: 10px; padding: 10px 12px; border-radius: var(--r);
+  background: rgba(255, 69, 58, 0.15); background: color-mix(in srgb, var(--red) 15%, transparent);
+  color: var(--red); font-size: var(--fs-callout); line-height: 1.4; }
+
+.cam-controls { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.cam-mirror { flex: none; }
+.cam-go { flex: 1; justify-content: center; }
+
+.cam-note { margin-top: 10px; line-height: 1.45; }

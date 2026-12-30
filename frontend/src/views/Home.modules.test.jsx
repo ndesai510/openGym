@@ -66,4 +66,13 @@ describe('Home follows the modules', () => {
     mountWith({ checkin: true }, { checkIn: false })
     expect(heads()).toContain('Check in')
   })
+
+  it('the camera tracking card follows the camera module (FORK_PLAN 1.4)', () => {
+    mountWith(undefined)
+    expect(heads()).toContain('Camera tracking')
+    mountWith({ camera: false })
+    expect(heads()).not.toContain('Camera tracking')
+    mountWith({ camera: true })
+    expect(heads()).toContain('Camera tracking')
+  })
 })
