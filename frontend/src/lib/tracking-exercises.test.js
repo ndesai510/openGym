@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TRACKING_EXERCISES, trackingConfig } from './tracking-exercises.ts'
+import { TRACKING_EXERCISES, trackingConfig, trackingForExercise } from './tracking-exercises.ts'
 
 const reps = TRACKING_EXERCISES.filter(e => e.kind === 'reps')
 const holds = TRACKING_EXERCISES.filter(e => e.kind === 'hold')
@@ -21,6 +21,27 @@ describe('the tracking catalogue', () => {
   it('is found by id, and nothing else is', () => {
     for (const e of TRACKING_EXERCISES) expect(trackingConfig(e.id)).toBe(e)
     expect(trackingConfig('no-such-exercise')).toBeUndefined()
+  })
+})
+
+describe('catalogue links (FORK_PLAN 1.5)', () => {
+  // The ids are data — the exercise catalogue (lib/exercises.ts) is never imported by the core.
+  // These pin the five links the workout session resolves planned entries through.
+  const LINKS = { squat: '1197', 'push-up': '0662', 'bicep-curl': '0294', 'jumping-jack': '3094', plank: '0463' }
+
+  it('every config names the catalogue entry it counts, and resolves back to its config', () => {
+    for (const e of TRACKING_EXERCISES) {
+      expect(e.catalogue, e.id).toBeTruthy()
+      expect(e.catalogue, e.id).toContain(LINKS[e.id])
+      expect(trackingForExercise(LINKS[e.id]), e.id).toBe(e)
+    }
+  })
+
+  it('resolves only what the links carry, and nothing else', () => {
+    // A barbell squat is a planned exercise the camera does not claim: manual logging stays.
+    expect(trackingForExercise('0043')).toBeUndefined()
+    expect(trackingForExercise('no-such-id')).toBeUndefined()
+    expect(trackingForExercise('')).toBeUndefined()
   })
 })
 

@@ -34,6 +34,13 @@ export interface RepExerciseTracking {
   id: string
   /** Development label; the UI localises from the id (task 1.4/1.5). */
   title: string
+  /**
+   * The exercise-catalogue ids (lib/exercises.ts) this config counts, so a planned session entry
+   * resolves to it (FORK_PLAN 1.5). Ids are data, never an import: the pure core reads no
+   * catalogue — the glue and the views match a session's exercise id against these lists. A
+   * dataset refresh that renames or drops an id simply lets the link lapse to manual logging.
+   */
+  catalogue?: readonly string[]
   joint: {
     /** What the joint is, for docs and cues. */
     name: string
@@ -58,6 +65,8 @@ export interface HoldExerciseTracking {
   kind: 'hold'
   id: string
   title: string
+  /** The catalogue ids this hold's session entry resolves to, as on a rep config (FORK_PLAN 1.5). */
+  catalogue?: readonly string[]
   tip: string
   /** Why the rep counter has no cycle for it. */
   note: string
@@ -70,6 +79,9 @@ export const TRACKING_EXERCISES: readonly ExerciseTracking[] = [
     kind: 'reps',
     id: 'squat',
     title: 'Squat',
+    // The bodyweight "squat" entry; the barbell variants stay manual logging (the list is data —
+    // widening a link is an edit here, never a code change).
+    catalogue: ['1197'],
     joint: { name: 'knee', landmarks: { left: [23, 25, 27], right: [24, 26, 28] } },
     sides: 'select',
     rest: { angle: 160, side: 'above' },
@@ -80,6 +92,7 @@ export const TRACKING_EXERCISES: readonly ExerciseTracking[] = [
     kind: 'reps',
     id: 'push-up',
     title: 'Push-up',
+    catalogue: ['0662'],
     joint: { name: 'elbow', landmarks: { left: [11, 13, 15], right: [12, 14, 16] } },
     sides: 'select',
     rest: { angle: 155, side: 'above' },
@@ -90,6 +103,9 @@ export const TRACKING_EXERCISES: readonly ExerciseTracking[] = [
     kind: 'reps',
     id: 'bicep-curl',
     title: 'Bicep curl',
+    // The catalogue's canonical curl ("dumbbell biceps curl", what "bicep curl" resolves to);
+    // the camera sees the elbow cycle whatever the load.
+    catalogue: ['0294'],
     joint: { name: 'elbow', landmarks: { left: [11, 13, 15], right: [12, 14, 16] } },
     sides: 'each',
     rest: { angle: 150, side: 'above' },
@@ -100,6 +116,7 @@ export const TRACKING_EXERCISES: readonly ExerciseTracking[] = [
     kind: 'reps',
     id: 'jumping-jack',
     title: 'Jumping jack',
+    catalogue: ['3094'],
     // The angle runs hip → shoulder → elbow: the arm swinging up past the shoulder line is the
     // "active" position, arms down at the thighs is rest — the inverse of the limb exercises.
     joint: { name: 'shoulder', landmarks: { left: [23, 11, 13], right: [24, 12, 14] } },
@@ -112,6 +129,8 @@ export const TRACKING_EXERCISES: readonly ExerciseTracking[] = [
     kind: 'hold',
     id: 'plank',
     title: 'Plank',
+    // "Front plank", the catalogue's plain hold (hd: openGym's timed-exercise path runs it).
+    catalogue: ['0463'],
     tip: 'Side-on camera, whole body in frame',
     note: 'A timed hold, not a rep cycle: openGym\'s timed-exercise path runs the clock (FORK_PLAN 1.5). The rep counter has nothing to count here — it refuses this entry rather than pretending.',
   },
@@ -120,3 +139,12 @@ export const TRACKING_EXERCISES: readonly ExerciseTracking[] = [
 /** The config for an id, or undefined for anything the catalogue does not track. */
 export const trackingConfig = (id: string): ExerciseTracking | undefined =>
   TRACKING_EXERCISES.find(e => e.id === id)
+
+/**
+ * The tracking config a catalogue exercise id resolves to (FORK_PLAN 1.5): the entry whose
+ * `catalogue` list carries the id, else undefined. Pure string matching — the catalogue itself
+ * is never imported here; the workout session resolves its entries' ids through this in the
+ * glue/view layer and decides what (if anything) a match means for the session.
+ */
+export const trackingForExercise = (exId: string): ExerciseTracking | undefined =>
+  TRACKING_EXERCISES.find(e => e.catalogue?.includes(exId))
