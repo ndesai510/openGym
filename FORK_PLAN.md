@@ -119,7 +119,11 @@ orphans the old side's in-progress rep from the surfaced count.)
       untouched); form cues as toasts; manual logging still available.
 - 1.6 On-device acceptance (manual): phone on tripod, Chrome PWA over HTTPS;
       all five exercises count correctly in real sets; verify no frame leaves
-      the device.
+      the device. Watch list (1C verifier): the session panel's single-camera
+      owner means another app that opened the camera first can "steal" it
+      mid-session; focus mode has no tracking panel; the practice screen's
+      plank note is stale now that workout logging exists (bundle a small copy
+      fix with 1.6 feedback).
 
 ### Phase 2 — Machine metrics (cardio)
 
