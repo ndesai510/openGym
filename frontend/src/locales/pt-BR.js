@@ -4576,6 +4576,28 @@ export const PT_BR_OVERRIDES = {
   "Hold each rep (s)": "Manter cada repetição (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Cada repetição: vá para a posição, mantenha {0} s, volte ao repouso. No treino, um guia conta para você.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Para reabilitação e trabalho controlado: fique na posição em cada repetição. 0 desliga.",
+  // --- Camera tracking practice screen (FORK_PLAN 1.4) ---
+  "Squat": "agachamento",
+  "Push-up": "flexão de braços",
+  "Bicep curl": "rosca bíceps",
+  "Jumping jack": "polichinelo",
+  "Plank": "prancha",
+  "Side-on camera, whole body in frame": "Câmera de lado, corpo inteiro no enquadramento",
+  "Facing the camera, upper body in frame": "De frente para a câmera, parte superior do corpo no enquadramento",
+  "Facing the camera, whole body in frame": "De frente para a câmera, corpo inteiro no enquadramento",
+  "Mirror": "Espelho",
+  "Active": "Ativo",
+  "Between": "Intermediário",
+  "Knee": "Joelho",
+  "Elbow": "Cotovelo",
+  "Shoulder": "Ombro",
+  "Go deeper": "Desça mais",
+  "Lock out at the top": "Estenda totalmente no topo",
+  "Step back into frame": "Volte ao enquadramento",
+  "No camera available here.": "Não há câmera disponível aqui.",
+  "The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.": "A câmera precisa de uma conexão segura. Abra o openGym por HTTPS (ou em localhost) e tente novamente.",
+  "The camera could not start. Try again.": "Não foi possível iniciar a câmera. Tente novamente.",
+  "This is a timed hold, not a rep cycle. Its clock comes with workout logging.": "Esta é uma posição isométrica cronometrada, não um ciclo de repetições. O temporizador chega com o recurso de registrar treinos.",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }
