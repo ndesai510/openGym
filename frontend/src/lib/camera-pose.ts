@@ -75,8 +75,17 @@ export async function openCamera(video: HTMLVideoElement, facing: 'user' | 'envi
   } catch (e) {
     return { ok: false, code: classifyCameraError(e) }
   }
-  video.srcObject = stream
-  try { await video.play() } catch { /* autoplay rules; the frames arrive when they may */ }
+  // The camera is ON from here: every way out has to take it back off again. A video element
+  // that is gone (the screen closed while the getUserMedia await was pending) or an assignment
+  // that fails would otherwise leave the camera light burning for a screen that never shows it.
+  try {
+    if (!video) throw new Error('no video element')
+    video.srcObject = stream
+    try { await video.play() } catch { /* autoplay rules; the frames arrive when they may */ }
+  } catch {
+    stopCamera(stream)
+    return { ok: false, code: 'failed' }
+  }
   const reported = stream.getVideoTracks()[0]?.getSettings?.().facingMode
   return { ok: true, stream, facing: reported === 'user' || reported === 'environment' ? reported : facing }
 }

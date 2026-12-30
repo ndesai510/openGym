@@ -139,6 +139,27 @@ describe('the camera lifecycle', () => {
     expect(v.srcObject).toBe(null)
   })
 
+  it('a video element that is gone takes the camera back off, not leaves it on', async () => {
+    // The screen closed while the getUserMedia await was pending: the stream arrived for an
+    // element that no longer exists. The camera light must not stay on for it.
+    const { track, stream } = fakeStream('environment')
+    vi.stubGlobal('window', { isSecureContext: true })
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => stream) } })
+    expect(await openCamera(null)).toEqual({ ok: false, code: 'failed' })
+    expect(track.stop).toHaveBeenCalled()
+  })
+
+  it('a failing srcObject assignment takes the camera back off too', async () => {
+    const { track, stream } = fakeStream('environment')
+    vi.stubGlobal('window', { isSecureContext: true })
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => stream) } })
+    const v = { readyState: 0, play: vi.fn() }
+    Object.defineProperty(v, 'srcObject', { set() { throw new Error('detached') } })
+    expect(await openCamera(v)).toEqual({ ok: false, code: 'failed' })
+    expect(track.stop).toHaveBeenCalled()
+    expect(v.play).not.toHaveBeenCalled()
+  })
+
   it('a page the camera cannot run on is answered before getUserMedia is asked', async () => {
     vi.stubGlobal('window', { isSecureContext: false })
     const gUM = vi.fn()
