@@ -61,12 +61,16 @@ export type CameraOpening =
   | { ok: false; code: CameraErrorCode }
 
 /**
- * Open the camera into `video` and leave it playing: the rear one by default (a phone on a
- * tripod, which is how the exercise tips ask for it), the front one where there is no rear. The
- * stream's own report of which camera answered decides the facing when it says, so the screen can
- * mirror the way a camera app does without asking.
+ * Open the camera into `video` and leave it playing: the front one by default, because the phone
+ * workflow this tracking stack is built for is screen-visible self-tracking — the reader has to
+ * see the preview, the skeleton overlay and the rep counter while they move (the 1.6 on-device
+ * gate feedback: a rear-first default opens the camera away from the face). The rear one stays
+ * one flip away for the quality-focused setups the exercise tips describe — the phone placed
+ * blind, side-on or front-on, on a tripod. The stream's own report of which camera answered
+ * decides the facing when it says, so the screen can mirror the way a camera app does without
+ * asking.
  */
-export async function openCamera(video: HTMLVideoElement, facing: 'user' | 'environment' = 'environment'): Promise<CameraOpening> {
+export async function openCamera(video: HTMLVideoElement, facing: 'user' | 'environment' = 'user'): Promise<CameraOpening> {
   const blocked = cameraBlock()
   if (blocked) return { ok: false, code: blocked }
   let stream: MediaStream

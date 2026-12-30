@@ -114,21 +114,35 @@ describe('the detection loop', () => {
 describe('the camera lifecycle', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('opens into the video element and reports which camera answered', async () => {
-    const { track, stream } = fakeStream('environment')
+  it('opens into the video element, asking the front camera by default', async () => {
+    // The default is the one the reader tracks themselves on (1.6 gate feedback): front first,
+    // so the preview, the overlay and the counter are on screen when Start is pressed.
+    const { track, stream } = fakeStream('user')
     const gUM = vi.fn(async () => stream)
     vi.stubGlobal('window', { isSecureContext: true })
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: gUM } })
     const v = video()
     const opened = await openCamera(v)
     expect(opened.ok).toBe(true)
-    expect(gUM).toHaveBeenCalledWith({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+    expect(gUM).toHaveBeenCalledWith({ video: { facingMode: { ideal: 'user' } }, audio: false })
     expect(v.srcObject).toBe(stream)
     expect(v.play).toHaveBeenCalled()
-    expect(opened.facing).toBe('environment')
+    expect(opened.facing).toBe('user')
     expect(track.stop).not.toHaveBeenCalled()
     stopCamera(stream)
     expect(track.stop).toHaveBeenCalled()
+  })
+
+  it('asks for the facing it is given, and reports the camera that answered', async () => {
+    // The flip control's path: rear on request for the tripod setups — and the stream's own
+    // report still decides what the screen believes answered.
+    const { stream } = fakeStream('environment')
+    const gUM = vi.fn(async () => stream)
+    vi.stubGlobal('window', { isSecureContext: true })
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: gUM } })
+    const opened = await openCamera(video(), 'environment')
+    expect(gUM).toHaveBeenCalledWith({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+    expect(opened.facing).toBe('environment')
   })
 
   it('a refusal comes back as the denied code, with nothing attached', async () => {
