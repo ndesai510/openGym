@@ -15,13 +15,20 @@ const mocks = vi.hoisted(() => ({
   loop: null,
   loopStops: 0,
   stoppedStreams: [],
+  releaseCamera: async () => {},
 }))
 vi.mock('../lib/camera-pose.ts', () => ({
   cameraBlock: () => mocks.blocked,
   openCamera: (...a) => mocks.openCamera(...a),
   loadPoseDetector: () => mocks.loadDetector(),
   runPoseLoop: opts => { mocks.loop = opts; return () => { mocks.loopStops += 1 } },
-  stopCamera: s => { mocks.stoppedStreams.push(s) },
+  stopCamera: s => {
+    mocks.stoppedStreams.push(s)
+    // Stopping a stream stops its tracks, the way the real one does — so a test can watch the
+    // tracks come down, and a track that ends the moment it is stopped (Android does) can fire.
+    for (const track of (s && s.getTracks ? s.getTracks() : [])) if (track.stop) track.stop()
+  },
+  waitForCameraRelease: (...a) => mocks.releaseCamera(...a),
 }))
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
 
@@ -68,6 +75,7 @@ beforeEach(() => {
   mocks.loop = null
   mocks.loopStops = 0
   mocks.stoppedStreams = []
+  mocks.releaseCamera = async () => {}
   liveStream = fakeStream().stream
   mocks.openCamera = async () => ({ ok: true, stream: liveStream, facing: 'environment' })
   mocks.loadDetector = async () => ({ detectForVideo: () => null })
@@ -171,7 +179,9 @@ describe('the camera flip', () => {
     mocks.openCamera = open
     return { open, streams }
   }
-  const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
+  // The serialized flip runs teardown → release wait → reopen as a promise chain; a macrotask
+  // yield drains all of it before the assertions read the screen.
+  const flush = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
   const mirrored = () => host.querySelector('.cam-stage').classList.contains('mirrored')
 
   it('asks for the front camera by default', async () => {
@@ -197,6 +207,7 @@ describe('the camera flip', () => {
     await click(button('Start'))
     expect(button('Stop')).toBeTruthy()
     await click(button('Flip camera'))
+    await flush()
     // The first stream came fully down — light included — and the loop with it.
     expect(mocks.loopStops).toBe(1)
     expect(mocks.stoppedStreams).toEqual([streams[0]])
@@ -213,8 +224,10 @@ describe('the camera flip', () => {
     await click(button('Start'))
     expect(mirrored()).toBe(true)
     await click(button('Flip camera'))
+    await flush()
     expect(mirrored()).toBe(false)
     await click(button('Flip camera'))
+    await flush()
     expect(mirrored()).toBe(true)
   })
 
@@ -225,8 +238,10 @@ describe('the camera flip', () => {
     await click(button('Mirror')) // off, on the front camera
     expect(mirrored()).toBe(false)
     await click(button('Flip camera')) // rear: still not mirrored
+    await flush()
     expect(mirrored()).toBe(false)
     await click(button('Flip camera')) // front again: still the reader's call
+    await flush()
     expect(mirrored()).toBe(false)
   })
 
@@ -393,5 +408,170 @@ describe('the track ending mid-session', () => {
     act(() => track.emit('ended'))
     expect(host.querySelector('.cam-error')).toBeNull()
     expect(button('Start')).toBeTruthy()
+  })
+})
+
+describe('switching exercise while live (the 1.6 freeze)', () => {
+  // The on-device gate's bug: a chip tapped while the camera was live left the preview dead and
+  // the screen's only way out a page reload. These pin the serialized teardown-and-reopen, the
+  // failure paths that must land in a visible error with a working Start, and the old stream's
+  // late 'ended' not touching the new session. A track here carries the event system the ended
+  // listener needs and a readyState the test flips by hand — Android's stop() is asynchronous,
+  // so the track is not ended until the hardware says so.
+  const controllableTrack = () => {
+    const listeners = {}
+    return {
+      readyState: 'live',
+      stop: vi.fn(),
+      addEventListener: (name, fn) => { (listeners[name] = listeners[name] || []).push(fn) },
+      removeEventListener: (name, fn) => { listeners[name] = (listeners[name] || []).filter(f => f !== fn) },
+      emit: name => { for (const fn of (listeners[name] || []).slice()) fn({ type: name }) },
+    }
+  }
+  const streamOf = track => ({ getTracks: () => [track], getVideoTracks: () => [track] })
+  const deferred = () => {
+    let resolve
+    const promise = new Promise(r => { resolve = r })
+    return { promise, resolve }
+  }
+  // The serialized switch runs teardown → release wait → (idle or reopen) as a promise chain;
+  // a macrotask yield drains all of it before the assertions read the screen.
+  const settle = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
+
+  it('the switch brings the camera fully down, and no open happens until the release is waited out', async () => {
+    const track = controllableTrack()
+    const stream = streamOf(track)
+    const open = vi.fn(async () => ({ ok: true, stream, facing: 'environment' }))
+    mocks.openCamera = open
+    const release = deferred()
+    mocks.releaseCamera = () => release.promise
+    await mount()
+    await click(button('Start'))
+    expect(button('Stop')).toBeTruthy()
+
+    await click(chip('Push-up'))
+    // At once: the tracks are stopped, the element has let go of the stream (no frozen last
+    // frame on the stage), and the loop with the track listener is down…
+    expect(track.stop).toHaveBeenCalled()
+    expect(mocks.stoppedStreams).toContain(stream)
+    expect(host.querySelector('video').srcObject).toBe(null)
+    expect(mocks.loopStops).toBe(1)
+    expect(chip('Push-up').getAttribute('aria-pressed')).toBe('true')
+    // …while the hardware's release is awaited: every control waits it out, and no second open
+    // can happen — the reopen is the reader's deliberate Start, and it cannot outrun the release.
+    expect(button('Loading…').disabled).toBe(true)
+    expect(button('Flip camera').disabled).toBe(true)
+    expect(chip('Squat').disabled).toBe(true)
+    expect(open).toHaveBeenCalledTimes(1)
+
+    release.resolve()
+    await settle()
+    // Idle on the new exercise: Start is offered again, and only now may an open happen.
+    expect(button('Stop')).toBeUndefined()
+    expect(button('Start')).toBeTruthy()
+    expect(button('Start').disabled).toBe(false)
+    await click(button('Start'))
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(button('Stop')).toBeTruthy()
+  })
+
+  it('a track that ends the moment it is stopped surfaces no error on the switch', async () => {
+    // Android can deliver 'ended' synchronously inside stop(): the listener must already be off
+    // the track by then — tearDown unwatches before it stops — or the switch would land in the
+    // track-ended error state for a camera the reader switched down on purpose.
+    const track = controllableTrack()
+    track.stop = vi.fn(() => { track.readyState = 'ended'; track.emit('ended') })
+    mocks.openCamera = async () => ({ ok: true, stream: streamOf(track), facing: 'environment' })
+    await mount()
+    await click(button('Start'))
+    await click(chip('Push-up'))
+    await settle()
+    expect(host.querySelector('.cam-error')).toBeNull()
+    expect(button('Start')).toBeTruthy()
+    expect(button('Start').disabled).toBe(false)
+  })
+
+  it('a late ended from the old stream does not touch the new session', async () => {
+    // The old track's 'ended' arrives after stop(), as always — possibly after the new session
+    // is already live. The switch took the listener off the old track, so it is a no-op.
+    const oldTrack = controllableTrack()
+    mocks.openCamera = async () => ({ ok: true, stream: streamOf(oldTrack), facing: 'environment' })
+    await mount()
+    await click(button('Start'))
+    await click(chip('Push-up'))
+    await settle()
+    // The reader starts the new set on a new stream…
+    const newTrack = controllableTrack()
+    mocks.openCamera = async () => ({ ok: true, stream: streamOf(newTrack), facing: 'user' })
+    await click(button('Start'))
+    expect(button('Stop')).toBeTruthy()
+    // …and the old track ends late.
+    act(() => oldTrack.emit('ended'))
+    // The new session stands: live, no error, and only the switch brought a loop down.
+    expect(host.querySelector('.cam-error')).toBeNull()
+    expect(button('Stop')).toBeTruthy()
+    expect(button('Start')).toBeUndefined()
+    expect(mocks.loopStops).toBe(1)
+  })
+
+  it('a Start after the switch that the camera refuses lands in an error with Start again', async () => {
+    // The Android tail the release wait bounds: the reopen is refused anyway. The screen says so
+    // in plain words and offers a working Start — never a live-looking dead stream.
+    const track = controllableTrack()
+    mocks.openCamera = async () => ({ ok: true, stream: streamOf(track), facing: 'environment' })
+    await mount()
+    await click(button('Start'))
+    await click(chip('Bicep curl'))
+    await settle()
+    mocks.openCamera = async () => ({ ok: false, code: 'failed' })
+    await click(button('Start'))
+    expect(host.textContent).toContain('The camera could not start. Try again.')
+    expect(button('Start')).toBeTruthy()
+    expect(button('Start').disabled).toBe(false)
+    expect(button('Stop')).toBeUndefined()
+  })
+
+  it('switching to the timed hold while live takes the camera down and leaves the note', async () => {
+    const track = controllableTrack()
+    const stream = streamOf(track)
+    mocks.openCamera = async () => ({ ok: true, stream, facing: 'environment' })
+    await mount()
+    await click(button('Start'))
+    await click(chip('Plank'))
+    await settle()
+    // The hold has no camera: the stage is gone, the note stands in for it, and the light is off.
+    expect(host.querySelector('.cam-stage')).toBeNull()
+    expect(host.querySelector('video')).toBeNull()
+    expect(host.textContent).toContain('This is a timed hold, not a rep cycle.')
+    expect(track.stop).toHaveBeenCalled()
+    expect(mocks.stoppedStreams).toContain(stream)
+    // And back to a counted exercise: Start is offered, nothing stuck in between.
+    await click(chip('Squat'))
+    expect(button('Start')).toBeTruthy()
+    expect(button('Start').disabled).toBe(false)
+  })
+
+  it('the flip does not reopen before the hardware has released', async () => {
+    // The flip keeps its auto-reopen — a camera switch mid-set is a tweak, not a set boundary —
+    // but on the same serialized path: one open at a time, and the second waits the release out.
+    const track = controllableTrack()
+    const stream = streamOf(track)
+    const open = vi.fn(async () => ({ ok: true, stream, facing: 'environment' }))
+    mocks.openCamera = open
+    const release = deferred()
+    mocks.releaseCamera = () => release.promise
+    await mount()
+    await click(button('Start'))
+    expect(open).toHaveBeenCalledTimes(1)
+    await click(button('Flip camera'))
+    // The old stream is down at once; the reopen waits — still one open, and the controls hold.
+    expect(mocks.stoppedStreams).toContain(stream)
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(button('Loading…').disabled).toBe(true)
+    release.resolve()
+    await settle()
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(open.mock.calls[1][1]).toBe('environment') // flipped away from the front default
+    expect(button('Stop')).toBeTruthy()
   })
 })

@@ -19,7 +19,7 @@ import { TRACKING_EXERCISES, trackingConfig } from '../lib/tracking-exercises.ts
 import { overlayFrame } from '../lib/pose-mapping.ts'
 import { createPoseSession } from '../lib/pose-session.ts'
 import { bandOf } from '../lib/tracking-readout.ts'
-import { cameraBlock, loadPoseDetector, openCamera, runPoseLoop, stopCamera } from '../lib/camera-pose.ts'
+import { cameraBlock, loadPoseDetector, openCamera, runPoseLoop, stopCamera, waitForCameraRelease } from '../lib/camera-pose.ts'
 import { EXERCISE_COPY, CUE_COPY, ERROR_COPY } from '../lib/tracking-copy.js'
 import './CameraTracking.css'
 
@@ -47,6 +47,10 @@ export default function CameraTracking() {
   const detectorRef = useRef(null)   // the loaded model, kept between starts: loading it twice is seconds wasted
   const sessionRef = useRef(null)
   const streamRef = useRef(null)
+  // A camera release still in flight (track.stop() is asynchronous on Android): the next Start
+  // waits it out rather than racing it with an open that can fail, or come back a stream that
+  // never delivers a frame — the frozen preview of the 1.6 gate.
+  const releaseRef = useRef(null)
   const stopLoopRef = useRef(null)
   const cueTimerRef = useRef(0)
   const mirrorTouchedRef = useRef(false)
@@ -95,16 +99,30 @@ export default function CameraTracking() {
   }
 
   // Loop, camera and session down together: the screen closing takes the camera light with it.
+  // The video element lets go of the stream at the same time — a stopped stream left attached is
+  // a frozen last frame on the stage, the visible half of the 1.6 exercise-switch freeze.
   const tearDown = () => {
     if (stopLoopRef.current) { stopLoopRef.current(); stopLoopRef.current = null }
     unwatchTrack()
     stopCamera(streamRef.current)
     streamRef.current = null
     sessionRef.current = null
+    const video = videoRef.current
+    if (video) video.srcObject = null
     clearTimeout(cueTimerRef.current)
     const canvas = canvasRef.current
     const ctx = canvas && canvas.getContext('2d')
     if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+
+  /** Bring a live camera fully down — loop, listener, tracks, the element's grip — and wait for
+   *  the hardware to actually release before anything opens it again. Resolves false when the
+   *  screen closed mid-wait: the caller then does nothing further. */
+  const releaseLiveCamera = async () => {
+    const stream = streamRef.current
+    tearDown()
+    if (stream) await waitForCameraRelease(stream)
+    return aliveRef.current
   }
   useEffect(() => {
     aliveRef.current = true
@@ -181,6 +199,16 @@ export default function CameraTracking() {
     setStatus('loading')
     setErrCode(null)
     try {
+      // A camera release still in flight (a Stop, or a flip, a moment ago) is waited out first:
+      // an open that races Android's async release can fail, or come back a stream that never
+      // delivers frames. The wait is bounded, and openCamera's first-frame gate is the backstop.
+      const pending = releaseRef.current
+      if (pending) {
+        releaseRef.current = null
+        await pending
+        // The screen closed while the release was awaited: nothing was opened for it to answer to.
+        if (!aliveRef.current) return
+      }
       if (!detectorRef.current) {
         const detector = await loadPoseDetector()
         // Hole 1 (1B): the screen closed while the model was loading. The detector that just
@@ -213,28 +241,44 @@ export default function CameraTracking() {
   }
 
   const stop = () => {
+    const stream = streamRef.current
     tearDown()
     setReadout(null)
     setCue(null)
     setStatus('idle')
+    // The hardware's release runs on; the next Start waits it out rather than racing it.
+    if (stream) releaseRef.current = waitForCameraRelease(stream)
   }
 
-  /** Front ↔ rear. Live: the current stream comes fully down — loop, track listener and camera
-   *  light with it — and start() reopens on the other camera through the same guarded path, so
-   *  the mirror default re-evaluates on the way (a front reopen mirrors again unless the reader
-   *  touched the toggle). Idle: the selection just waits for the next Start. The count starts
-   *  over with the reopened session — a camera switch is a new set, not a paused one. */
+  /** Front ↔ rear. Live: the current stream comes fully down, the hardware's release is awaited
+   *  (the same serialized path an exercise switch takes — an immediate reopen can race Android's
+   *  async camera release), and start() reopens on the other camera through the same guarded
+   *  path, so the mirror default re-evaluates on the way (a front reopen mirrors again unless the
+   *  reader touched the toggle). Idle: the selection just waits for the next Start. The count
+   *  starts over with the reopened session — a camera switch is a new set, not a paused one. */
   const flipFacing = () => {
     facingRef.current = facingRef.current === 'user' ? 'environment' : 'user'
-    if (status === 'live') { stop(); start() }
+    if (status !== 'live') return
+    setStatus('loading')
+    releaseLiveCamera().then(ok => { if (ok) start() })
   }
 
+  /** The exercise chips. Switching while live is serialized, never a silent camera dance: the
+   *  stream, loop and listener come down at once and the hardware's release is awaited while the
+   *  screen shows Loading — chips, flip and Start all disabled, so no second switch and no open
+   *  can race the release — and then the screen sits idle on the new exercise. The reopen is a
+   *  deliberate Start: a new exercise is a new set, and its count should start when the reader
+   *  starts, not on the chip tap; and keeping every open user-initiated means the Android release
+   *  race can only ever surface as a visible error with a working Start, never a frozen live
+   *  state (the 1.6 gate freeze). */
   const pickExercise = id => {
-    if (id === exId) return
-    if (status === 'live') stop()
+    if (id === exId || status === 'loading') return
+    const wasLive = status === 'live'
     setExId(id)
     setErrCode(null)
-    setStatus('idle')
+    if (!wasLive) { setStatus('idle'); return }
+    setStatus('loading')
+    releaseLiveCamera().then(ok => { if (ok) setStatus('idle') })
   }
 
   const channelKey = cfg.sides === 'select' ? (readout?.selected ?? 'left') : 'mean'
