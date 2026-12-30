@@ -50,6 +50,10 @@ export default function CameraTracking() {
   const stopLoopRef = useRef(null)
   const cueTimerRef = useRef(0)
   const mirrorTouchedRef = useRef(false)
+  // The camera the next Start — or a flip — asks for: front by default, the way the reader tracks
+  // themselves on screen (1.6 gate feedback); the flip control switches it, and the choice waits
+  // for the next Start while the camera is idle.
+  const facingRef = useRef('user')
   const trackRef = useRef(null)
   // Flipped false by the unmount cleanup and checked after every await in start(): a screen that
   // closed mid-start answers to whatever is still in flight and takes it back off, instead of
@@ -184,7 +188,7 @@ export default function CameraTracking() {
         if (!aliveRef.current) { if (detector && detector.close) detector.close(); return }
         detectorRef.current = detector
       }
-      const opened = await openCamera(videoRef.current)
+      const opened = await openCamera(videoRef.current, facingRef.current)
       // Hole 2 (1B): the screen closed while the camera was opening. The stream that just
       // arrived is stopped on the spot, so leaving the screen takes the camera light with it.
       if (!aliveRef.current) { if (opened.ok) stopCamera(opened.stream); return }
@@ -213,6 +217,16 @@ export default function CameraTracking() {
     setReadout(null)
     setCue(null)
     setStatus('idle')
+  }
+
+  /** Front ↔ rear. Live: the current stream comes fully down — loop, track listener and camera
+   *  light with it — and start() reopens on the other camera through the same guarded path, so
+   *  the mirror default re-evaluates on the way (a front reopen mirrors again unless the reader
+   *  touched the toggle). Idle: the selection just waits for the next Start. The count starts
+   *  over with the reopened session — a camera switch is a new set, not a paused one. */
+  const flipFacing = () => {
+    facingRef.current = facingRef.current === 'user' ? 'environment' : 'user'
+    if (status === 'live') { stop(); start() }
   }
 
   const pickExercise = id => {
@@ -284,6 +298,10 @@ export default function CameraTracking() {
         <button type="button" className={'chip cam-mirror' + (mirror ? ' on' : '')} aria-pressed={mirror}
           onClick={() => { mirrorTouchedRef.current = true; setMirror(m => !m) }}>
           <Icon name="repeat" /><span>{t('Mirror')}</span>
+        </button>
+        <button type="button" className="chip cam-flip" disabled={status === 'loading'}
+          aria-label={t('Flip camera')} onClick={flipFacing}>
+          <Icon name="swap" /><span>{t('Flip camera')}</span>
         </button>
         {status === 'live'
           ? <Button className="cam-go" icon="stop" onClick={stop}>{t('Stop')}</Button>

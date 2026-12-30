@@ -158,6 +158,114 @@ describe('the practice screen', () => {
   })
 })
 
+describe('the camera flip', () => {
+  // An openCamera that answers with the facing it was asked for, the way a phone's two cameras
+  // do, and keeps the streams it handed out so a test can watch them come down.
+  const answering = () => {
+    const streams = []
+    const open = vi.fn(async (video, facing = 'user') => {
+      const { stream } = fakeStream()
+      streams.push(stream)
+      return { ok: true, stream, facing }
+    })
+    mocks.openCamera = open
+    return { open, streams }
+  }
+  const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
+  const mirrored = () => host.querySelector('.cam-stage').classList.contains('mirrored')
+
+  it('asks for the front camera by default', async () => {
+    // The 1.6 gate feedback: the reader tracks themselves on screen, so Start opens the front.
+    const { open } = answering()
+    await mount()
+    await click(button('Start'))
+    expect(open.mock.calls[0][1]).toBe('user')
+  })
+
+  it('flip while idle waits for the next Start', async () => {
+    const { open } = answering()
+    await mount()
+    await click(button('Flip camera'))
+    expect(open).not.toHaveBeenCalled()
+    await click(button('Start'))
+    expect(open.mock.calls[0][1]).toBe('environment')
+  })
+
+  it('flip while live stops the current stream and reopens on the other camera', async () => {
+    const { open, streams } = answering()
+    await mount()
+    await click(button('Start'))
+    expect(button('Stop')).toBeTruthy()
+    await click(button('Flip camera'))
+    // The first stream came fully down — light included — and the loop with it.
+    expect(mocks.loopStops).toBe(1)
+    expect(mocks.stoppedStreams).toEqual([streams[0]])
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(open.mock.calls[1][1]).toBe('environment')
+    // Live again on the new camera: Stop is offered, the loop runs.
+    expect(button('Stop')).toBeTruthy()
+    expect(mocks.loop).toBeTruthy()
+  })
+
+  it('the mirror default follows the flip: front mirrored, rear not', async () => {
+    answering()
+    await mount()
+    await click(button('Start'))
+    expect(mirrored()).toBe(true)
+    await click(button('Flip camera'))
+    expect(mirrored()).toBe(false)
+    await click(button('Flip camera'))
+    expect(mirrored()).toBe(true)
+  })
+
+  it('a mirror the reader touched stays put through flips', async () => {
+    answering()
+    await mount()
+    await click(button('Start'))
+    await click(button('Mirror')) // off, on the front camera
+    expect(mirrored()).toBe(false)
+    await click(button('Flip camera')) // rear: still not mirrored
+    expect(mirrored()).toBe(false)
+    await click(button('Flip camera')) // front again: still the reader's call
+    expect(mirrored()).toBe(false)
+  })
+
+  it('flip waits out a start in flight', async () => {
+    let release
+    mocks.openCamera = () => new Promise(r => { release = r })
+    await mount()
+    await click(button('Start'))
+    // The camera is opening: a second open over the first would leak the first stream, so the
+    // button waits the start out.
+    expect(button('Flip camera').disabled).toBe(true)
+    release({ ok: false, code: 'denied' })
+    await flush()
+    expect(button('Flip camera').disabled).toBe(false)
+  })
+
+  it('a screen closed during a flip’s reopen stops the stream that arrives after', async () => {
+    let second
+    const streams = []
+    mocks.openCamera = vi.fn((video, facing = 'user') => {
+      const { stream } = fakeStream()
+      streams.push(stream)
+      if (streams.length === 1) return Promise.resolve({ ok: true, stream, facing })
+      return new Promise(r => { second = r })
+    })
+    await mount()
+    await click(button('Start'))
+    expect(button('Stop')).toBeTruthy()
+    await click(button('Flip camera')) // teardown done; the reopen suspends on the camera
+    act(() => root.unmount())
+    second({ ok: true, stream: streams[1], facing: 'environment' })
+    await flush()
+    // The arriving stream is stopped on the spot — hole 2's guard holds on the flip's path too —
+    // and the first one went down with the flip's stop().
+    expect(mocks.stoppedStreams).toContain(streams[0])
+    expect(mocks.stoppedStreams).toContain(streams[1])
+  })
+})
+
 describe('the camera cannot run here', () => {
   it('a plain-HTTP page is told so before Start is ever pressed', async () => {
     mocks.blocked = 'insecure'

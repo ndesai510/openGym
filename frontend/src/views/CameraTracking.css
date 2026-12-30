@@ -33,6 +33,7 @@
 
 .cam-controls { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .cam-mirror { flex: none; }
+.cam-flip { flex: none; }
 .cam-go { flex: 1; justify-content: center; }
 
 .cam-note { margin-top: 10px; line-height: 1.45; }
