@@ -20,29 +20,12 @@ import { overlayFrame } from '../lib/pose-mapping.ts'
 import { createPoseSession } from '../lib/pose-session.ts'
 import { bandOf } from '../lib/tracking-readout.ts'
 import { cameraBlock, loadPoseDetector, openCamera, runPoseLoop, stopCamera } from '../lib/camera-pose.ts'
+import { EXERCISE_COPY, CUE_COPY, ERROR_COPY } from '../lib/tracking-copy.js'
 import './CameraTracking.css'
 
-// The configs carry development labels; the screen localises from the id, each string written
-// inside t() so scripts/check-source-strings.mjs sees it (the modules-copy.js rule).
-const EXERCISE_COPY = {
-  'squat': { title: () => t('Squat'), tip: () => t('Side-on camera, whole body in frame') },
-  'push-up': { title: () => t('Push-up'), tip: () => t('Side-on camera, whole body in frame') },
-  'bicep-curl': { title: () => t('Bicep curl'), tip: () => t('Facing the camera, upper body in frame') },
-  'jumping-jack': { title: () => t('Jumping jack'), tip: () => t('Facing the camera, whole body in frame') },
-  'plank': { title: () => t('Plank'), tip: () => t('Side-on camera, whole body in frame') },
-}
-const CUE_COPY = {
-  'go-deeper': () => t('Go deeper'),
-  'lock-out': () => t('Lock out at the top'),
-  'step-back-into-frame': () => t('Step back into frame'),
-}
+// The titles, tips, cues and error words live in lib/tracking-copy.js, shared with the workout
+// session's tracker (FORK_PLAN 1.5); the phase labels are this screen's own, read off the gauge.
 const PHASE_COPY = { rest: () => t('Rest'), active: () => t('Active'), between: () => t('Between') }
-const ERROR_COPY = {
-  'insecure': () => t('The camera needs a secure connection. Open openGym over HTTPS (or on localhost) and try again.'),
-  'denied': () => t('Camera access was denied. Allow it in your browser and try again.'),
-  'no-camera': () => t('No camera available here.'),
-  'failed': () => t('The camera could not start. Try again.'),
-}
 
 const fmtAngle = angle => (angle == null || !Number.isFinite(angle) ? '–' : `${Math.round(angle)}°`)
 /** A cue stays long enough to read and is replaced by the next one; five seconds, no more. */
@@ -67,15 +50,50 @@ export default function CameraTracking() {
   const stopLoopRef = useRef(null)
   const cueTimerRef = useRef(0)
   const mirrorTouchedRef = useRef(false)
+  const trackRef = useRef(null)
+  // Flipped false by the unmount cleanup and checked after every await in start(): a screen that
+  // closed mid-start answers to whatever is still in flight and takes it back off, instead of
+  // leaving a detector unclosed or a camera on (the two 1B holes). Set true by the mount effect
+  // below, so a StrictMode remount — cleanup then mount on the same refs — is alive again.
+  const aliveRef = useRef(false)
 
   // A page the camera cannot run on at all (plain HTTP, no camera API) is answered before Start
   // is ever pressed; the same words stand in for a failed start.
   const blocked = hold ? null : cameraBlock()
   const showError = errCode ?? blocked
 
+  // The stream's video track, watched for an end mid-session: a device unplugged or taken over
+  // would otherwise freeze the readouts without a cue (FORK_PLAN 1B carry-forward). The listener
+  // keeps ONE identity for the screen's whole life — removeEventListener only takes it off when
+  // handed the very function addEventListener got, and a render must not swap it out from under
+  // it; the work it does is the latest one, through the ref below. The two guards — the screen is
+  // alive, the stream is still ours — make an ended event that lands after a stop (by hand or by
+  // unmount) a no-op instead of an error.
+  const endedNowRef = useRef(null)
+  endedNowRef.current = () => {
+    if (!aliveRef.current || !streamRef.current) return
+    unwatchTrack()
+    tearDown()
+    setErrCode('track-ended')
+    setStatus('error')
+  }
+  const endedListenerRef = useRef(null)
+  if (!endedListenerRef.current) endedListenerRef.current = () => endedNowRef.current()
+  const watchTrack = stream => {
+    unwatchTrack()
+    const track = stream.getVideoTracks()[0]
+    if (!track || typeof track.addEventListener !== 'function') return
+    trackRef.current = track
+    track.addEventListener('ended', endedListenerRef.current)
+  }
+  const unwatchTrack = () => {
+    if (trackRef.current) { trackRef.current.removeEventListener('ended', endedListenerRef.current); trackRef.current = null }
+  }
+
   // Loop, camera and session down together: the screen closing takes the camera light with it.
   const tearDown = () => {
     if (stopLoopRef.current) { stopLoopRef.current(); stopLoopRef.current = null }
+    unwatchTrack()
     stopCamera(streamRef.current)
     streamRef.current = null
     sessionRef.current = null
@@ -84,10 +102,14 @@ export default function CameraTracking() {
     const ctx = canvas && canvas.getContext('2d')
     if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height)
   }
-  useEffect(() => () => {
-    tearDown()
-    if (detectorRef.current && detectorRef.current.close) detectorRef.current.close()
-    detectorRef.current = null
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+      tearDown()
+      if (detectorRef.current && detectorRef.current.close) detectorRef.current.close()
+      detectorRef.current = null
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -155,10 +177,20 @@ export default function CameraTracking() {
     setStatus('loading')
     setErrCode(null)
     try {
-      if (!detectorRef.current) detectorRef.current = await loadPoseDetector()
+      if (!detectorRef.current) {
+        const detector = await loadPoseDetector()
+        // Hole 1 (1B): the screen closed while the model was loading. The detector that just
+        // arrived is closed on the spot — never assigned to a ref nobody reads, never left open.
+        if (!aliveRef.current) { if (detector && detector.close) detector.close(); return }
+        detectorRef.current = detector
+      }
       const opened = await openCamera(videoRef.current)
+      // Hole 2 (1B): the screen closed while the camera was opening. The stream that just
+      // arrived is stopped on the spot, so leaving the screen takes the camera light with it.
+      if (!aliveRef.current) { if (opened.ok) stopCamera(opened.stream); return }
       if (!opened.ok) { setErrCode(opened.code); setStatus('error'); return }
       streamRef.current = opened.stream
+      watchTrack(opened.stream)
       // The front camera previews mirrored, the way every camera app does it — until the reader
       // says otherwise with the Mirror toggle.
       if (!mirrorTouchedRef.current) setMirror(opened.facing === 'user')

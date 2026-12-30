@@ -196,3 +196,94 @@ describe('the timed hold', () => {
     expect(host.textContent).toContain('Side-on camera, whole body in frame')
   })
 })
+
+describe('unmount mid-start (the two 1B holes)', () => {
+  // A promise the test resolves by hand: start() suspends on it, the screen goes, and the
+  // continuation answers to a screen that is gone.
+  const deferred = () => {
+    let resolve
+    const promise = new Promise(r => { resolve = r })
+    return { promise, resolve }
+  }
+  const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
+
+  it('a screen closed during the first model load closes the detector that arrives after', async () => {
+    const load = deferred()
+    mocks.loadDetector = () => load.promise
+    const open = vi.fn(mocks.openCamera)
+    mocks.openCamera = open
+    await mount()
+    await click(button('Start'))
+    act(() => root.unmount())
+    // The model arrives for a screen that is gone: closed on the spot, never assigned, and the
+    // camera is never opened for it.
+    const detector = { detectForVideo: () => null, close: vi.fn() }
+    load.resolve(detector)
+    await flush()
+    expect(detector.close).toHaveBeenCalled()
+    expect(open).not.toHaveBeenCalled()
+    expect(mocks.loop).toBe(null)
+  })
+
+  it('a screen closed while the camera is opening stops the stream that arrives after', async () => {
+    const open = deferred()
+    mocks.openCamera = () => open.promise
+    await mount()
+    await click(button('Start'))
+    await flush()   // the model loads; start() now suspends on the camera
+    act(() => root.unmount())
+    const stream = fakeStream().stream
+    open.resolve({ ok: true, stream, facing: 'environment' })
+    await flush()
+    // The camera light goes out with the screen, and no loop runs for it.
+    expect(mocks.stoppedStreams).toContain(stream)
+    expect(mocks.loop).toBe(null)
+  })
+})
+
+describe('the track ending mid-session', () => {
+  // A video track that ends (device unplugged, taken over by another app) carries its own little
+  // event system: the screen listens, and answers with a stop and words instead of frozen readouts.
+  const eventTrack = () => {
+    const listeners = {}
+    return {
+      stop: vi.fn(),
+      addEventListener: (name, fn) => { (listeners[name] = listeners[name] || []).push(fn) },
+      removeEventListener: (name, fn) => { listeners[name] = (listeners[name] || []).filter(f => f !== fn) },
+      emit: name => { for (const fn of (listeners[name] || []).slice()) fn({ type: name }) },
+    }
+  }
+  const withTrack = track => {
+    const stream = { getTracks: () => [track], getVideoTracks: () => [track] }
+    mocks.openCamera = async () => ({ ok: true, stream, facing: 'environment' })
+    return stream
+  }
+
+  it('stops cleanly and shows the error instead of freezing the readouts', async () => {
+    const track = eventTrack()
+    const stream = withTrack(track)
+    await mount()
+    await click(button('Start'))
+    expect(button('Stop')).toBeTruthy()
+    act(() => track.emit('ended'))
+    expect(host.textContent).toContain('The camera stopped sending video. Check the camera and press Start again.')
+    expect(mocks.loopStops).toBe(1)
+    expect(mocks.stoppedStreams).toContain(stream)
+    // Start is offered again: the error stands in for a frozen screen, not a dead end.
+    expect(button('Start')).toBeTruthy()
+    expect(button('Stop')).toBeUndefined()
+  })
+
+  it('a Stop by hand ends the track too, but surfaces no error', async () => {
+    const track = eventTrack()
+    withTrack(track)
+    await mount()
+    await click(button('Start'))
+    await click(button('Stop'))
+    // Stopping the tracks ends them, and the ended event arrives after the listener is gone:
+    // the screen is back at idle, not in an error state.
+    act(() => track.emit('ended'))
+    expect(host.querySelector('.cam-error')).toBeNull()
+    expect(button('Start')).toBeTruthy()
+  })
+})
