@@ -137,7 +137,12 @@ export function runPoseLoop(opts: PoseLoopOptions): () => void {
         const result = opts.detector.detectForVideo(v, ts)
         const people = result?.landmarks
         opts.onEvents(opts.session.feed(people, v.videoWidth, v.videoHeight, dt), people)
-      } catch { /* a dropped frame is a gap for the counter; the loop carries on */ }
+      } catch {
+        // A frame the detector chokes on is a frame nobody saw: fed through empty, the counter
+        // bridges it like any short gap — and if the choking never stops, its gap rules abandon
+        // the rep and cue the reader back into frame, instead of the readouts freezing silently.
+        opts.onEvents(opts.session.feed(null, v.videoWidth, v.videoHeight, dt), null)
+      }
     }
     id = schedule(tick)
   }

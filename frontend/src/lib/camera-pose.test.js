@@ -87,7 +87,7 @@ describe('the detection loop', () => {
     expect(p.pending()).toBe(0)
   })
 
-  it('waits for pixels, skips a frame the detector chokes on, and really stops', () => {
+  it('waits for pixels, feeds a choked frame through empty, and really stops', () => {
     const { calls, session } = sessionSpy()
     const p = pump()
     const v = video({ readyState: 0 })
@@ -100,13 +100,14 @@ describe('the detection loop', () => {
     p.step() // no pixels yet
     expect(calls).toHaveLength(0)
     v.readyState = 2
-    p.step() // the detector's first frame throws: the loop carries on
-    expect(calls).toHaveLength(0)
-    p.step() // ...and the next frame is fed
+    p.step() // the detector's first frame throws: the frame is fed through as nobody-in-frame…
     expect(calls).toHaveLength(1)
+    expect(calls[0][0]).toBe(null)
+    p.step() // …and the next frame is fed for what it is
+    expect(calls).toHaveLength(2)
     stop()
     p.step()
-    expect(calls).toHaveLength(1)
+    expect(calls).toHaveLength(2)
   })
 })
 
