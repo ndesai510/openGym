@@ -165,6 +165,29 @@ by the Capawesome Team (Robin Genz), a Capacitor wrapper around Google's ML Kit,
 available at <https://www.apache.org/licenses/LICENSE-2.0> and in the package's own `LICENSE` file.
 The decoded string is what openGym keeps; the photo itself is never stored.
 
+## Camera rep tracking: MediaPipe Tasks Vision and the Pose Landmarker model
+
+The camera tracking module (Settings → Modules → Camera tracking) counts reps from the phone
+camera with Google's [**MediaPipe Tasks Vision**](https://github.com/google-ai-edge/mediapipe),
+used under the **Apache License 2.0**. The full license text is available at
+<https://www.apache.org/licenses/LICENSE-2.0> and in the package's own `LICENSE` file. Two pieces
+ship with the app and are never fetched from a CDN at runtime, so counting works offline:
+
+- **`@mediapipe/tasks-vision`** (npm, Apache 2.0) — the JavaScript API. openGym pins the `1.x`
+  line. Its WebAssembly runtime is vendored verbatim from the package into
+  `frontend/public/mediapipe/wasm/` (`vision_wasm_internal.js`, `vision_wasm_internal.wasm`,
+  ~13.9 MB together) and loaded from there.
+- **Pose Landmarker (lite) model** — `pose_landmarker_lite.task`, the float16 lite checkpoint,
+  downloaded once at development time from the official MediaPipe model storage at
+  <https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task>
+  and vendored into `frontend/public/mediapipe/` (~5.8 MB). The model weights are released by
+  Google under the **Apache License 2.0**, the same terms as the library. SHA-256 of the vendored
+  file: `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a`.
+
+Camera frames are decoded on the device and only the resulting landmark coordinates reach the rep
+counter; no video, frame or landmark leaves the phone. See `frontend/src/lib/pose-tracking.ts`
+for the pure geometry the wrapper feeds.
+
 ## Garmin watches: the Connect IQ Mobile SDK
 
 The phone's link to the openGym Garmin watch app (docs/GARMIN.md) uses Garmin's **Connect IQ
