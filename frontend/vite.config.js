@@ -114,6 +114,10 @@ export default defineConfig({
   plugins: [react(), umami, flavor, swStamp, catalogueMedia],
   base: './',
   server: {
+    // tailscale serve proxies this dev server under the machine's *.ts.net name, and Vite's
+    // host check would block that Host header. The bind stays localhost-only (serve connects
+    // from this machine), so accepting any Host here exposes nothing to the LAN.
+    allowedHosts: true,
     // The Coach's core (payload, validator, prompts, HTTP adapters) lives in ../api/coach/core
     // and is imported by the phone build. vite build and vitest already reach it; the dev
     // server needs to be told the workspace is wider than frontend/.
