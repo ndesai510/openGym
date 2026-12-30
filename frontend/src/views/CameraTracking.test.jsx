@@ -22,11 +22,13 @@ vi.mock('../lib/camera-pose.ts', () => ({
   openCamera: (...a) => mocks.openCamera(...a),
   loadPoseDetector: () => mocks.loadDetector(),
   runPoseLoop: opts => { mocks.loop = opts; return () => { mocks.loopStops += 1 } },
+  // Faithful to the real stopCamera: a stream that is not there is nothing to record. Stopping a
+  // stream stops its tracks, the way the real one does — so a test can watch the tracks come
+  // down, and a track that ends the moment it is stopped (Android does) can fire.
   stopCamera: s => {
+    if (!s) return
     mocks.stoppedStreams.push(s)
-    // Stopping a stream stops its tracks, the way the real one does — so a test can watch the
-    // tracks come down, and a track that ends the moment it is stopped (Android does) can fire.
-    for (const track of (s && s.getTracks ? s.getTracks() : [])) if (track.stop) track.stop()
+    for (const track of (s.getTracks ? s.getTracks() : [])) if (track.stop) track.stop()
   },
   waitForCameraRelease: (...a) => mocks.releaseCamera(...a),
 }))

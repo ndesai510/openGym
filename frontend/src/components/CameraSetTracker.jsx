@@ -21,9 +21,19 @@
 //     pattern as the practice screen (the 1B holes and carry-forward), written here once more
 //     because this panel is a second surface with its own mount life.
 //   - camera facing (1.6 gate feedback): front by default, and the practice screen's flip control
-//     on the same guarded stop-then-reopen path — live, the stream comes fully down and start()
-//     reopens on the other camera; idle, the selection waits for the next Start. The panel has no
-//     mirror toggle of its own, so a reopen's reported facing simply re-decides the mirror.
+//     on the same guarded path — live, the stream comes fully down, the hardware's release is
+//     awaited (waitForCameraRelease: Android's stop() is asynchronous, and an immediate reopen can
+//     race it), and start() reopens on the other camera; idle, the selection waits for the next
+//     Start. The panel has no mirror toggle of its own, so a reopen's reported facing simply
+//     re-decides the mirror.
+//   - no in-panel exercise switch: a block's panel counts one planned exercise — the config is a
+//     prop, and moving to another block is a new panel — so the practice screen's switch-while-live
+//     freeze (1.6 gate) has no here-analog; what the panel shares is the serialized stop path and
+//     the first-frame gate on every open, so a Start after a Stop or a flip cannot race a release.
+//     One camera at a time still hands the device over on open-before-owner-stop: when the other
+//     panel's stream is live, this panel's open can be refused by the device — the panel says so
+//     and the reader stops the other one; reordering would trade that for killing the live panel
+//     before knowing the new open succeeds, which is the worse failure.
 //   - a timed hold (plank) gets no rep counter: openGym's timed-exercise path logs the hold — the
 //     row's play button runs the clock and the seconds held are what lands in the row. The panel
 //     is the camera preview plus the tip, so the form is watched while the hold runs.
@@ -38,7 +48,7 @@ import { useUI } from '../store/useUI.js'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
 import { createPoseSession } from '../lib/pose-session.ts'
-import { cameraBlock, loadPoseDetector, openCamera, runPoseLoop, stopCamera } from '../lib/camera-pose.ts'
+import { cameraBlock, loadPoseDetector, openCamera, runPoseLoop, stopCamera, waitForCameraRelease } from '../lib/camera-pose.ts'
 import { CUE_COPY, ERROR_COPY, EXERCISE_COPY } from '../lib/tracking-copy.js'
 import { isWarmupRow, isSideSet } from '../lib/workout-model.ts'
 import '../views/CameraTracking.css'
@@ -64,6 +74,10 @@ export default function CameraSetTracker({ sets, config, options = {}, onLogSet 
   const detectorRef = useRef(null)   // loaded on the first Start, kept across Stop/Start, closed on unmount
   const sessionRef = useRef(null)
   const streamRef = useRef(null)
+  // A camera release still in flight (track.stop() is asynchronous on Android): the next Start
+  // waits it out rather than racing it with an open that can fail, or come back a stream that
+  // never delivers frames — the frozen preview of the 1.6 gate.
+  const releaseRef = useRef(null)
   const stopLoopRef = useRef(null)
   const trackRef = useRef(null)
   const aliveRef = useRef(false)
@@ -127,13 +141,17 @@ export default function CameraSetTracker({ sets, config, options = {}, onLogSet 
   }
 
   // Loop, camera, session and the ownership down together: stopping (or the panel going away with
-  // the block) takes the camera light with it and hands the device to nobody.
+  // the block) takes the camera light with it and hands the device to nobody. The video element
+  // lets go of the stream at the same time — a stopped stream left attached is a frozen last frame
+  // on the stage, the visible half of the 1.6 exercise-switch freeze.
   const tearDown = () => {
     if (stopLoopRef.current) { stopLoopRef.current(); stopLoopRef.current = null }
     unwatchTrack()
     stopCamera(streamRef.current)
     streamRef.current = null
     sessionRef.current = null
+    const video = videoRef.current
+    if (video) video.srcObject = null
     if (liveOwner === selfRef.current) liveOwner = null
   }
   useEffect(() => {
@@ -167,6 +185,16 @@ export default function CameraSetTracker({ sets, config, options = {}, onLogSet 
     setStatus('loading')
     setErrCode(null)
     try {
+      // A camera release still in flight (a Stop, or a flip, a moment ago) is waited out first:
+      // an open that races Android's async release can fail, or come back a stream that never
+      // delivers frames. The wait is bounded, and openCamera's first-frame gate is the backstop.
+      const pending = releaseRef.current
+      if (pending) {
+        releaseRef.current = null
+        await pending
+        // The panel went away while the release was awaited: nothing was opened for it to answer to.
+        if (!aliveRef.current) return
+      }
       // A hold previews only: no model, no loop, no session — the row's play button runs the clock.
       if (!hold && !detectorRef.current) {
         const detector = await loadPoseDetector()
@@ -206,19 +234,28 @@ export default function CameraSetTracker({ sets, config, options = {}, onLogSet 
   }
 
   const stop = () => {
+    const stream = streamRef.current
     tearDown()
     setReadout(null)
     setCountFor(null)
     setStatus('idle')
+    // The hardware's release runs on; the next Start waits it out rather than racing it.
+    if (stream) releaseRef.current = waitForCameraRelease(stream)
   }
 
   /** Front ↔ rear, the practice screen's flip on this panel's own guarded path: live, the stream
-   *  comes fully down and start() reopens on the other camera (the single-camera owner goes with
-   *  it and comes back with the reopen); idle, the selection waits for the next Start. A flip
-   *  starts the count over — a camera switch is a new set, not a paused one. */
+   *  comes fully down, the hardware's release is awaited, and start() reopens on the other camera
+   *  (the single-camera owner goes with it and comes back with the reopen) — the same serialized
+   *  path the practice screen takes, because an immediate reopen can race Android's async camera
+   *  release. Idle: the selection waits for the next Start. A flip starts the count over — a
+   *  camera switch is a new set, not a paused one. */
   const flipFacing = () => {
     facingRef.current = facingRef.current === 'user' ? 'environment' : 'user'
-    if (status === 'live') { stop(); start() }
+    if (status !== 'live') return
+    setStatus('loading')
+    const stream = streamRef.current
+    tearDown()
+    waitForCameraRelease(stream).then(() => { if (aliveRef.current) start() })
   }
 
   const blocked = cameraBlock()

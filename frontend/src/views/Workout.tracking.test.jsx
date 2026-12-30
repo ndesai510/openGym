@@ -24,13 +24,22 @@ const mocks = vi.hoisted(() => ({
   loop: null,
   loopStops: 0,
   stoppedStreams: [],
+  releaseCamera: async () => {},
 }))
 vi.mock('../lib/camera-pose.ts', () => ({
   cameraBlock: () => mocks.blocked,
   openCamera: (...a) => mocks.openCamera(...a),
   loadPoseDetector: () => mocks.loadDetector(),
   runPoseLoop: opts => { mocks.loop = opts; return () => { mocks.loopStops += 1 } },
-  stopCamera: s => { mocks.stoppedStreams.push(s) },
+  // Faithful to the real stopCamera: a stream that is not there is nothing to record — a panel
+  // that never started (or is already down) coming down across a test boundary must not leak a
+  // null into the next test's window.
+  stopCamera: s => {
+    if (!s) return
+    mocks.stoppedStreams.push(s)
+    for (const track of (s.getTracks ? s.getTracks() : [])) if (track.stop) track.stop()
+  },
+  waitForCameraRelease: (...a) => mocks.releaseCamera(...a),
 }))
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -80,6 +89,7 @@ beforeEach(() => {
   mocks.loop = null
   mocks.loopStops = 0
   mocks.stoppedStreams = []
+  mocks.releaseCamera = async () => {}
   mocks.openCamera = async () => ({ ok: true, stream: { getTracks: () => [], getVideoTracks: () => [] }, facing: 'environment' })
   mocks.loadDetector = async () => ({ detectForVideo: () => null })
 })
@@ -262,6 +272,27 @@ describe('the panel camera flip', () => {
     await startTracking()
     expect(open.mock.calls[0][1]).toBe('user')
     await act(async () => { byText('Flip camera').click() })
+    await settle()
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(open.mock.calls[1][1]).toBe('environment')
+    expect(byText('Stop')).toBeTruthy()
+  })
+
+  it('the flip does not reopen before the hardware has released', async () => {
+    // The panel's flip takes the practice screen's serialized path: the stream comes down at
+    // once, and the reopen waits for the camera's release — an immediate reopen can race
+    // Android's async stop() and come back a stream that never delivers frames.
+    const { open } = answering()
+    let release
+    mocks.releaseCamera = () => new Promise(r => { release = r })
+    mount([squatEntry()], {})
+    await startTracking()
+    expect(open).toHaveBeenCalledTimes(1)
+    await act(async () => { byText('Flip camera').click() })
+    // The old stream is down, and the reopen is held back by the pending release.
+    expect(mocks.stoppedStreams).toHaveLength(1)
+    expect(open).toHaveBeenCalledTimes(1)
+    release()
     await settle()
     expect(open).toHaveBeenCalledTimes(2)
     expect(open.mock.calls[1][1]).toBe('environment')
