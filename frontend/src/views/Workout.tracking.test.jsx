@@ -225,3 +225,46 @@ describe('the plank, and the track ending', () => {
     expect(byText('Track with camera')).toBeTruthy()
   })
 })
+
+describe('the panel camera flip', () => {
+  // An openCamera that answers with the facing it was asked for, the way a phone's two cameras do,
+  // and keeps the streams it handed out so a test can watch them come down.
+  const answering = () => {
+    const streams = []
+    const open = vi.fn(async (video, facing = 'user') => {
+      const track = { stop: vi.fn() }
+      const stream = { getTracks: () => [track], getVideoTracks: () => [track] }
+      streams.push(stream)
+      return { ok: true, stream, facing }
+    })
+    mocks.openCamera = open
+    return { open, streams }
+  }
+
+  it('asks for the front camera by default, and the flip reopens on the rear', async () => {
+    const { open, streams } = answering()
+    mount([squatEntry()], {})
+    await startTracking()
+    expect(open.mock.calls[0][1]).toBe('user')
+    expect(byText('Stop')).toBeTruthy()
+    await act(async () => { byText('Flip camera').click() })
+    await settle()
+    // The first stream came fully down — light included — and the panel is live on the second.
+    expect(mocks.stoppedStreams).toEqual([streams[0]])
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(open.mock.calls[1][1]).toBe('environment')
+    expect(byText('Stop')).toBeTruthy()
+  })
+
+  it('the hold panel flips too: the preview reopens on the other camera', async () => {
+    const { open } = answering()
+    mount([plankEntry()], {})
+    await startTracking()
+    expect(open.mock.calls[0][1]).toBe('user')
+    await act(async () => { byText('Flip camera').click() })
+    await settle()
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(open.mock.calls[1][1]).toBe('environment')
+    expect(byText('Stop')).toBeTruthy()
+  })
+})

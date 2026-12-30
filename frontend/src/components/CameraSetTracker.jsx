@@ -20,6 +20,10 @@
 //   - unmount safety and a track that ends mid-session: the same alive-flag and ended-listener
 //     pattern as the practice screen (the 1B holes and carry-forward), written here once more
 //     because this panel is a second surface with its own mount life.
+//   - camera facing (1.6 gate feedback): front by default, and the practice screen's flip control
+//     on the same guarded stop-then-reopen path — live, the stream comes fully down and start()
+//     reopens on the other camera; idle, the selection waits for the next Start. The panel has no
+//     mirror toggle of its own, so a reopen's reported facing simply re-decides the mirror.
 //   - a timed hold (plank) gets no rep counter: openGym's timed-exercise path logs the hold — the
 //     row's play button runs the clock and the seconds held are what lands in the row. The panel
 //     is the camera preview plus the tip, so the form is watched while the hold runs.
@@ -63,6 +67,9 @@ export default function CameraSetTracker({ sets, config, options = {}, onLogSet 
   const stopLoopRef = useRef(null)
   const trackRef = useRef(null)
   const aliveRef = useRef(false)
+  // The camera the next Start — or a flip — asks for: front by default, the way the reader tracks
+  // themselves on screen (1.6 gate feedback).
+  const facingRef = useRef('user')
   // This panel's identity for the single-camera owner, with its stop hung on it so another panel
   // taking the camera can bring this one down through its own latest stop().
   const selfRef = useRef(null)
@@ -168,7 +175,7 @@ export default function CameraSetTracker({ sets, config, options = {}, onLogSet 
         if (!aliveRef.current) { if (detector && detector.close) detector.close(); return }
         detectorRef.current = detector
       }
-      const opened = await openCamera(videoRef.current)
+      const opened = await openCamera(videoRef.current, facingRef.current)
       // The panel went away while the camera opened: the stream that just arrived is stopped on
       // the spot, so the camera light never outlives the block (hole 2).
       if (!aliveRef.current) { if (opened.ok) stopCamera(opened.stream); return }
@@ -205,6 +212,15 @@ export default function CameraSetTracker({ sets, config, options = {}, onLogSet 
     setStatus('idle')
   }
 
+  /** Front ↔ rear, the practice screen's flip on this panel's own guarded path: live, the stream
+   *  comes fully down and start() reopens on the other camera (the single-camera owner goes with
+   *  it and comes back with the reopen); idle, the selection waits for the next Start. A flip
+   *  starts the count over — a camera switch is a new set, not a paused one. */
+  const flipFacing = () => {
+    facingRef.current = facingRef.current === 'user' ? 'environment' : 'user'
+    if (status === 'live') { stop(); start() }
+  }
+
   const blocked = cameraBlock()
   const showError = errCode ?? blocked
   const copy = EXERCISE_COPY[config.id]
@@ -234,6 +250,10 @@ export default function CameraSetTracker({ sets, config, options = {}, onLogSet 
     {showError && <div className="cam-error" role="alert">{ERROR_COPY[showError] ? ERROR_COPY[showError]() : showError}</div>}
 
     <div className="cam-controls">
+      <button type="button" className="chip cam-flip" disabled={status === 'loading'}
+        aria-label={t('Flip camera')} onClick={flipFacing}>
+        <Icon name="swap" /><span>{t('Flip camera')}</span>
+      </button>
       {status === 'live'
         ? <Button className="cam-go" icon="stop" onClick={stop}>{t('Stop')}</Button>
         : <Button className="cam-go" icon="play" onClick={start} disabled={status === 'loading' || !!blocked}>
